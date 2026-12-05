@@ -1147,9 +1147,9 @@ function rGames(){
     const res=g.hasScores&&g.result&&g.result.length?g.result.map((r,i)=>(i+1)+'. '+esc(r.n)+' '+(typeof r.pts==='number'?r.pts+' pts':esc(r.pts))+(r.extra?' · '+esc(r.extra):'')).join(' · '):'Aucun score saisi';
     const id=esc(g.id);
     const open=!!(GX[g.id]||gEdit[g.id]||gConf[g.id]);
-    const sum='<button class="g-sum" data-act="g-tog" aria-expanded="'+open+'"><span class="g-d">'+esc(fmtDate(g.date))+'</span><span class="g-n'+(g.title?'':' none')+'">'+(g.title?esc(g.title):'Sans titre')+'</span><span class="g-c2" aria-hidden="true">›</span></button>';
-    if(!open)return'<article class="game" data-g="'+id+'">'+sum+'</article>';
-    return'<article class="game" data-g="'+id+'">'+sum+'<div class="ok">'+esc(f?f.n:g.format)+' · '+esc(COURSE_N[g.course]||'')+' · '+esc(LOOP_N[g.loop]||'')+' · '+(g.mode==='flight'?'flight':g.mode==='comp'?'compétition '+((g.comp&&g.comp.n)||1)+' tour'+(((g.comp&&g.comp.n)||1)>1?'s':'')+', '+n+' flight'+(n>1?'s':''):n+' équipe'+(n>1?'s':''))+', '+np+' joueur'+(np>1?'s':'')+' · '+(g.strokes?'avec coups rendus':'en brut')+'</div>'+
+    const hdr='<button class="g-sum" data-act="g-tog" aria-expanded="'+open+'"><span class="g-d">'+esc(fmtDate(g.date))+'</span><span class="g-n'+(g.title?'':' none')+'">'+(g.title?esc(g.title):'Sans titre')+'</span><span class="g-c2" aria-hidden="true">›</span></button>';
+    if(!open)return'<article class="game" data-g="'+id+'">'+hdr+'</article>';
+    return'<article class="game" data-g="'+id+'">'+hdr+'<div class="ok">'+esc(f?f.n:g.format)+' · '+esc(COURSE_N[g.course]||'')+' · '+esc(LOOP_N[g.loop]||'')+' · '+(g.mode==='flight'?'flight':g.mode==='comp'?'compétition '+((g.comp&&g.comp.n)||1)+' tour'+(((g.comp&&g.comp.n)||1)>1?'s':'')+', '+n+' flight'+(n>1?'s':''):n+' équipe'+(n>1?'s':''))+', '+np+' joueur'+(np>1?'s':'')+' · '+(g.strokes?'avec coups rendus':'en brut')+'</div>'+
      '<div class="ok">'+res+'</div>'+(g.updatedAt?'<div class="ok">Dernière mise à jour : '+esc(fmtStamp(g.updatedAt))+'</div>':'')+
      (gEdit[g.id]?'<textarea id="gc-'+id+'" rows="3" maxlength="2000" aria-label="Commentaire">'+esc(g.comment||'')+'</textarea><div class="row"><button class="btn pri" data-act="g-savec">Enregistrer le commentaire</button><button class="btn" data-act="g-cancel">Annuler</button></div>'
       :(g.comment?'<p class="g-c">'+esc(g.comment)+'</p>':'<p class="ok" style="margin:0">Pas de commentaire.</p>')+
