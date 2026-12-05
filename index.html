@@ -96,8 +96,10 @@ textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var
 .g-sum .g-d{font-weight:700;flex:none}
 .g-sum .g-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hot);font-weight:600}
 .g-sum .g-n.none{color:var(--muted);font-weight:400}
+.g-sum .g-k{flex:1 1 100%;order:4;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .g-sum .g-c2{flex:none;color:var(--muted);transition:transform .15s}
 .g-sum[aria-expanded="true"] .g-c2{transform:rotate(90deg)}
+@media (min-width:0px){.g-sum{flex-wrap:wrap;gap:0 10px}.g-sum .g-c2{order:2}.g-sum .g-d{order:1}.g-sum .g-n{order:3}}
 @media (max-width:520px){.g-sum{flex-wrap:wrap;gap:0 10px}.g-sum .g-n{flex:1 1 100%;order:3}.g-sum .g-d{flex:1}}
 .g-c{margin:0;white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
 @media (max-width:640px){.gform{grid-template-columns:1fr}}
@@ -1147,7 +1149,7 @@ function rGames(){
     const res=g.hasScores&&g.result&&g.result.length?g.result.map((r,i)=>(i+1)+'. '+esc(r.n)+' '+(typeof r.pts==='number'?r.pts+' pts':esc(r.pts))+(r.extra?' · '+esc(r.extra):'')).join(' · '):'Aucun score saisi';
     const id=esc(g.id);
     const open=!!(GX[g.id]||gEdit[g.id]||gConf[g.id]);
-    const hdr='<button class="g-sum" data-act="g-tog" aria-expanded="'+open+'"><span class="g-d">'+esc(fmtDate(g.date))+'</span><span class="g-n'+(g.title?'':' none')+'">'+(g.title?esc(g.title):'Sans titre')+'</span><span class="g-c2" aria-hidden="true">›</span></button>';
+    const hdr='<button class="g-sum" data-act="g-tog" aria-expanded="'+open+'"><span class="g-d">'+esc(fmtDate(g.date))+'</span><span class="g-n'+(g.title?'':' none')+'">'+(g.title?esc(g.title):'Sans titre')+'</span><span class="g-k">'+esc(clubOf(g))+'</span><span class="g-c2" aria-hidden="true">›</span></button>';
     if(!open)return'<article class="game" data-g="'+id+'">'+hdr+'</article>';
     return'<article class="game" data-g="'+id+'">'+hdr+'<div class="ok">'+esc(f?f.n:g.format)+' · '+esc(COURSE_N[g.course]||'')+' · '+esc(LOOP_N[g.loop]||'')+' · '+(g.mode==='flight'?'flight':g.mode==='comp'?'compétition '+((g.comp&&g.comp.n)||1)+' tour'+(((g.comp&&g.comp.n)||1)>1?'s':'')+', '+n+' flight'+(n>1?'s':''):n+' équipe'+(n>1?'s':''))+', '+np+' joueur'+(np>1?'s':'')+' · '+(g.strokes?'avec coups rendus':'en brut')+'</div>'+
      '<div class="ok">'+res+'</div>'+(g.updatedAt?'<div class="ok">Dernière mise à jour : '+esc(fmtStamp(g.updatedAt))+'</div>':'')+
@@ -1158,7 +1160,8 @@ function rGames(){
 }
 
 /* ---- consultation d'une partie sauvegardée, nouvelle partie ---- */
-let GX={};let VIEW=null,VIEW_PREV=null,VIEW_PREV_DIRTY=false,SAVED_SIG=(S.cur&&S.cur.sig)||null,CUR_GID=(S.cur&&S.cur.gid)||null;
+let GX={};function clubOf(g){const cs=(g.mode==='comp'&&g.comp&&g.comp.rounds?g.comp.rounds.slice(0,g.comp.n||g.comp.rounds.length).map(r=>r.course):[g.course]).filter(c=>CRS[c]);return [...new Set(cs.map(c=>CRS[c].n))].join(' · ')||'Parcours inconnu';}
+let VIEW=null,VIEW_PREV=null,VIEW_PREV_DIRTY=false,SAVED_SIG=(S.cur&&S.cur.sig)||null,CUR_GID=(S.cur&&S.cur.gid)||null;
 function buildSaveDoc(){
   const ex=CUR_GID&&Store.games.find(x=>x.id===CUR_GID),now=new Date().toISOString();
   const base={date:$('g-date').value||todayStr(),title:$('g-title').value.trim(),comment:$('g-comment').value.trim()};
