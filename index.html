@@ -159,6 +159,13 @@ body[data-scr="terrain"] .scrbar .btn,#s-ter .btn{background:#121712;border-colo
 .tr-top b{font:700 34px/1.1 var(--f-head);color:#d9c98f}
 .tr-top span{color:#8a9a84;font-size:15px}
 .tr-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.tr-dist{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:2px 0 4px;color:#e8e2cc;font:700 20px/1.2 var(--f-head)}
+.tr-dist.one{font-size:30px}
+.tr-dist span{white-space:nowrap}
+.tr-dist .chip{width:14px;height:14px;vertical-align:0;border-color:#55604f}
+.tr-dist small{font-size:14px;font-weight:400;color:#8a9a84}
+table.sc tr.dist th{font-weight:400;font-size:12px;color:var(--muted)}
+table.sc tr.dist th:first-child{white-space:nowrap}
 .tr-h{flex:none;min-width:34px;height:34px;border-radius:17px;border:1px solid #2a3a2d;background:#0d120e;color:#8a9a84;font:600 13px var(--f-body);cursor:pointer}
 .tr-h.done{background:#1b2c1c;color:#a9c99a}
 .tr-h.cur{border-color:#d9c98f;color:#d9c98f}
@@ -345,6 +352,7 @@ body.viewing .wiz{display:none}
 .hbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;padding:4px}
 .hbtn b{font-size:16px;line-height:1.1}
 .hbtn small{font-size:11px;color:var(--muted)}
+.hbtn small.hdist{font-size:10px;line-height:1.15;white-space:nowrap;text-align:center}
 .hbtn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .hbtn[aria-pressed="true"] small{color:inherit;opacity:.85}
 @media (min-width:760px){.chg{grid-template-columns:repeat(9,1fr)}}
@@ -418,6 +426,18 @@ const CARDS={
  us:{par:[4,4,4,3,4,5,3,5,4,4,4,5,3,4,4,3,4,5],si:[2,18,6,14,8,10,12,16,4,17,7,15,11,5,3,13,1,9]}
 };
 EXT.forEach(c=>CARDS[c.id]={par:c.par,si:c.si});
+/* ===== Distances théoriques des trous (m, départ fixe → centre du green) — source : cartes de score du club, février 2026 ===== */
+const DIST={
+ en:{W:[448,295,356,178,464,191,371,393,420,356,275,205,501,490,167,390,346,375],Y:[424,282,333,169,441,169,347,351,364,338,271,180,470,464,143,373,326,353],B:[399,217,320,152,422,147,318,338,359,325,261,161,441,449,132,357,282,350],R:[393,207,298,128,406,127,290,323,326,302,245,128,436,395,118,343,272,324],O:[361,194,276,116,360,95,220,283,302,281,212,121,418,363,100,303,248,284]},
+ us:{W:[374,327,348,163,330,479,162,476,385,353,391,529,184,370,411,128,380,454],Y:[366,304,310,144,312,460,149,444,360,335,366,501,164,343,376,111,341,419],B:[345,287,284,121,286,440,128,403,348,320,350,470,144,334,325,106,312,399],R:[316,263,263,95,273,404,104,381,309,284,323,449,125,291,276,85,278,354],O:[281,238,222,90,227,360,79,354,283,277,286,436,108,234,243,68,244,303]}
+};
+/* Départs utilisés par les joueurs de la partie (ou du tour), dans l'ordre du parcours, qui ont des distances */
+function usedTees(){
+  const D=DIST[S.course];if(!D)return[];
+  const set=new Set();try{AT().forEach(t=>(t.players||[]).forEach(p=>{if(p&&p.tee)set.add(p.tee);}));}catch(e){}
+  return teeKeys(S.course).filter(k=>set.has(k)&&D[k]);
+}
+const distOf=(t,x)=>{const D=DIST[S.course];return D&&D[t]?D[t][x]:null;};
 const HO=c=>(S.holes[c]||(S.holes[c]=DEF_HOLES(CARDS[c]?c:'en')));
 const DEF_HOLES=c=>({par:CARDS[c].par.slice(),si:CARDS[c].si.slice()});
 const mkPlayer=(name,sex,tee,hi,ph)=>{const p={id:uid(),name,sex,tee,hi};if(ph)p.ph=ph;return p;};
@@ -775,6 +795,7 @@ function chalSummary(){
   const hs=LH[S.loop],p=Object.keys(CH).map(k=>{const a=(S.chal[k]||[]).filter(h=>hs.includes(h));return a.length?CH[k].s+' '+a.map(h=>h+1).join(', '):'';}).filter(Boolean);
   return p.length?p.join(' · '):'Aucun';
 }
+function chDist(x){const v=[...new Set(usedTees().map(t=>distOf(t,x)).filter(d=>d!=null))];if(!v.length)return'';return'<small class="hdist">'+v.join('<br>')+(v.length===1?' m':'')+'</small>';}
 function rChal(){
   const el=$('s-chal');if(!el)return;
   const hs=LH[S.loop],H=HO(S.course);
@@ -784,7 +805,7 @@ function rChal(){
     h+='<div class="chc"><div class="chh"><div><b>'+c.n+'</b><small>'+c.d+'</small></div>'+(open?'':'<button class="btn" data-act="ch-on" data-k="'+k+'">+ Ajouter</button>')+'</div>';
     if(open){
       h+='<div class="chq">'+[3,4,5].filter(p=>hs.some(x=>H.par[x]===p)).map(p=>'<button class="btn" data-act="ch-par" data-k="'+k+'" data-v="'+p+'">Tous les par '+p+'</button>').join('')+(sel.length?'<button class="btn x" data-act="ch-none" data-k="'+k+'">Aucun trou</button>':'')+'</div>'+
-       '<div class="chg">'+hs.map(x=>'<button class="hbtn" data-act="ch-h" data-k="'+k+'" data-v="'+x+'" aria-pressed="'+sel.includes(x)+'" aria-label="Trou '+(x+1)+', par '+H.par[x]+'"><b>'+(x+1)+'</b><small>par '+H.par[x]+'</small></button>').join('')+'</div>'+
+       '<div class="chg">'+hs.map(x=>'<button class="hbtn" data-act="ch-h" data-k="'+k+'" data-v="'+x+'" aria-pressed="'+sel.includes(x)+'" aria-label="Trou '+(x+1)+', par '+H.par[x]+'"><b>'+(x+1)+'</b><small>par '+H.par[x]+'</small>'+chDist(x)+'</button>').join('')+'</div>'+
        '<p class="ok" style="margin:0">'+(sel.length?(sel.length>1?sel.length+' trous : ':'Trou ')+sel.map(x=>x+1).join(', '):'Aucun trou choisi.')+'</p>';
     }
     h+='</div>';
@@ -977,8 +998,8 @@ function rCard(){
   let h='<h2>Carte de score</h2>'+roundTabs()+'<div class="sc-lay"><div class="sc-side"><div class="rank" id="rank"></div></div><div class="sc-main"><div class="legend" aria-label="Légende des scores"><span class="lg"><i class="s-eagle">2</i>Eagle ou mieux (−2)</span><span class="lg"><i class="s-birdie">3</i>Birdie (−1)</span><span class="lg"><i>4</i>Par</span><span class="lg"><i class="s-bogey">5</i>Bogey (+1)</span><span class="lg"><i class="s-dbl">6</i>Double bogey ou pire (+2)</span></div>';
   h+='<div class="row">'+(f.k!=='team'?'<button class="btn" data-act="st-tg" aria-pressed="'+SC_ST+'">Statistiques '+(SC_ST?'▲':'▼')+'</button>':'')+(SC_CONF?'<span class="ok">Effacer tous les scores saisis ?</span><button class="btn x" data-act="sc-clearc">Oui, effacer</button><button class="btn" data-act="sc-cancel">Annuler</button>':'<button class="btn x" data-act="sc-clear">Effacer les scores</button>')+'</div>';
   if(SC_ST&&f.k!=='team')h+='<p class="ok" style="margin:0">Statistiques facultatives par trou : putts, départ (F = fairway, ◄ = à gauche, ► = à droite, pas de ligne sur les par 3) et pénalités. Les pénalités sont informatives : elles ne changent ni le score ni les points.</p>';
-  h+='<details><summary>Pars et index des trous</summary><p class="ok" style="margin:8px 0">Valeurs de la carte de score du parcours '+COURSE_N[S.course]+'. L’index (SI) place les coups rendus : le trou 1 reçoit le premier coup. Modifiable si le club change sa carte.</p><div class="scroll"><table><thead><tr><th>Trou</th>'+hs.map(x=>'<th>'+(x+1)+'</th>').join('')+'</tr></thead><tbody><tr><td>Par</td>'+hs.map(x=>'<td><input data-hp="par" data-h="'+x+'" value="'+H.par[x]+'" style="width:40px;text-align:center"></td>').join('')+'</tr><tr><td>Index</td>'+hs.map(x=>'<td><input data-hp="si" data-h="'+x+'" value="'+H.si[x]+'" style="width:40px;text-align:center"></td>').join('')+'</tr></tbody></table></div></details>';
-  const hd='<thead><tr><th>Trou</th>'+hs.map(x=>'<th>'+(x+1)+'</th>').join('')+'<th>Total</th></tr><tr><th>Par</th>'+hs.map(x=>'<th>'+H.par[x]+'</th>').join('')+'<th>'+sum(hs.map(x=>H.par[x]))+'</th></tr><tr><th>Index</th>'+hs.map(x=>'<th>'+H.si[x]+'</th>').join('')+'<th></th></tr></thead>';
+  h+='<details><summary>Pars et index des trous</summary><p class="ok" style="margin:8px 0">Valeurs de la carte de score du parcours '+COURSE_N[S.course]+'. L’index (SI) place les coups rendus : le trou 1 reçoit le premier coup. Modifiable si le club change sa carte.</p><div class="scroll"><table><thead><tr><th>Trou</th>'+hs.map(x=>'<th>'+(x+1)+'</th>').join('')+'</tr></thead><tbody><tr><td>Par</td>'+hs.map(x=>'<td><input data-hp="par" data-h="'+x+'" value="'+H.par[x]+'" style="width:40px;text-align:center"></td>').join('')+'</tr><tr><td>Index</td>'+hs.map(x=>'<td><input data-hp="si" data-h="'+x+'" value="'+H.si[x]+'" style="width:40px;text-align:center"></td>').join('')+'</tr>'+usedTees().map(t=>'<tr><td>'+teeChip(t)+esc(TEES[t]||t)+' (m)</td>'+hs.map(x=>'<td style="text-align:center">'+distOf(t,x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+  const hd='<thead><tr><th>Trou</th>'+hs.map(x=>'<th>'+(x+1)+'</th>').join('')+'<th>Total</th></tr><tr><th>Par</th>'+hs.map(x=>'<th>'+H.par[x]+'</th>').join('')+'<th>'+sum(hs.map(x=>H.par[x]))+'</th></tr><tr><th>Index</th>'+hs.map(x=>'<th>'+H.si[x]+'</th>').join('')+'<th></th></tr>'+usedTees().map(t=>'<tr class="dist"><th title="'+esc(TEES[t]||t)+'">'+teeChip(t)+'m</th>'+hs.map(x=>'<th>'+distOf(t,x)+'</th>').join('')+'<th>'+sum(hs.map(x=>distOf(t,x)))+'</th></tr>').join('')+'</thead>';
   AT().forEach(t=>{
     const info=teamInfo(t);
     h+='<div class="tcard"><h3>'+esc(t.name)+'</h3>';
@@ -1408,7 +1429,9 @@ function rTer(){
   const hs=LH[S.loop],{out:units,warns}=terUnits(),H=HO(S.course),f=FM[S.format];
   if(TER.h==null||!hs.includes(TER.h))TER.h=terDefaultHole(units);
   const x=TER.h,j=hs.indexOf(x),par=H.par[x],doneH=h=>units.length&&units.every(u=>parseScore(S.scores[u.t.id+':'+u.rid+':'+h])!=null);
+  const ut=usedTees();
   let h='<div class="tr-top"><b>Trou '+(x+1)+'</b><span>par '+par+' · index '+H.si[x]+'</span></div>'+
+   (ut.length?'<div class="tr-dist'+(ut.length===1?' one':'')+'" aria-label="Distances du trou">'+ut.map(t=>'<span>'+teeChip(t)+distOf(t,x)+' <small>m</small></span>').join('')+'</div>':'')+
    '<div class="tr-chips">'+hs.map(k=>'<button class="tr-h'+(doneH(k)?' done':'')+(k===x?' cur':'')+'" data-act="ter-go" data-v="'+k+'" aria-label="Trou '+(k+1)+'">'+(k+1)+'</button>').join('')+'</div>'+
    warns.map(w=>'<div class="note">'+esc(w)+'</div>').join('');
   units.forEach(u=>{
