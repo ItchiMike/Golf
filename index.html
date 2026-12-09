@@ -19,7 +19,7 @@ body{font:14px/1.5 system-ui,sans-serif}
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<title>Formats de jeu Tournette</title>
+<title>Formats de jeu Tournette – aperçu accueil</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap">
@@ -164,6 +164,16 @@ body[data-scr="terrain"] .scrbar .btn,#s-ter .btn{background:#121712;border-colo
 .tr-dist span{white-space:nowrap}
 .tr-dist .chip{width:14px;height:14px;vertical-align:0;border-color:#55604f}
 .tr-dist small{font-size:14px;font-weight:400;color:#8a9a84}
+.tr-gps{border:1px solid #1f2a22;border-radius:14px;padding:10px 12px;background:#07090a;display:flex;flex-direction:column;gap:4px}
+.tr-gps-v{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px;align-items:end;text-align:center}
+.tr-gps-v.one{grid-template-columns:1fr}
+.tr-gps-v span{display:flex;flex-direction:column}
+.tr-gps-v small{color:#8a9a84;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.tr-gps-v b{font:700 30px/1.1 var(--f-body);color:#e8e2cc}
+.tr-gps-v .c b,.tr-gps-v.one b{font-size:46px;color:#9fd27a}
+.tr-gps-v sup{font-size:.5em;color:#d9c98f}
+.tr-gps-n{color:#8a9a84;font-size:13px}
+.tr-osm{color:#5f6d5a;font-size:10px;text-align:right}
 table.sc tr.dist th{font-weight:400;font-size:12px;color:var(--muted)}
 table.sc tr.dist th:first-child{white-space:nowrap}
 .tr-h{flex:none;min-width:34px;height:34px;border-radius:17px;border:1px solid #2a3a2d;background:#0d120e;color:#8a9a84;font:600 13px var(--f-body);cursor:pointer}
@@ -431,6 +441,38 @@ const DIST={
  en:{W:[448,295,356,178,464,191,371,393,420,356,275,205,501,490,167,390,346,375],Y:[424,282,333,169,441,169,347,351,364,338,271,180,470,464,143,373,326,353],B:[399,217,320,152,422,147,318,338,359,325,261,161,441,449,132,357,282,350],R:[393,207,298,128,406,127,290,323,326,302,245,128,436,395,118,343,272,324],O:[361,194,276,116,360,95,220,283,302,281,212,121,418,363,100,303,248,284]},
  us:{W:[374,327,348,163,330,479,162,476,385,353,391,529,184,370,411,128,380,454],Y:[366,304,310,144,312,460,149,444,360,335,366,501,164,343,376,111,341,419],B:[345,287,284,121,286,440,128,403,348,320,350,470,144,334,325,106,312,399],R:[316,263,263,95,273,404,104,381,309,284,323,449,125,291,276,85,278,354],O:[281,238,222,90,227,360,79,354,283,277,286,436,108,234,243,68,244,303]}
 };
+/* ===== GPS du mode terrain : [avant, centre, arrière du green, estimé] en lat/lon. Source : OpenStreetMap (© contributeurs OpenStreetMap), contrôlé le 09/12/2026.
+   Anglais 1 et 2 : drapeau seul (green absent d'OSM). Anglais 18 : centre au drapeau, avant et arrière à ±11,5 m (estimés). ===== */
+const GPS={"en":[[null,[50.626868,4.300423],null,1],[null,[50.628822,4.300942],null,1],[[50.631185,4.297631],[50.631305,4.297626],[50.631432,4.297621],0],[[50.630641,4.296002],[50.630553,4.295876],[50.630484,4.295778],0],[[50.626975,4.292844],[50.62684,4.292706],[50.626704,4.292567],0],[[50.62849,4.292581],[50.628633,4.292668],[50.628762,4.292746],0],[[50.630554,4.293938],[50.630631,4.294073],[50.630688,4.294174],0],[[50.628938,4.299812],[50.6289,4.299997],[50.628859,4.300192],0],[[50.626287,4.295956],[50.626232,4.295751],[50.626179,4.295552],0],[[50.627588,4.299903],[50.627649,4.29997],[50.627762,4.300094],0],[[50.629459,4.296054],[50.629522,4.295942],[50.629588,4.295826],0],[[50.628251,4.297635],[50.628195,4.297825],[50.628149,4.297986],0],[[50.626012,4.292974],[50.625937,4.292847],[50.625836,4.292675],0],[[50.629674,4.295105],[50.629785,4.295149],[50.62991,4.295198],0],[[50.631892,4.296598],[50.631977,4.296736],[50.632043,4.296844],0],[[50.629679,4.300593],[50.629589,4.300706],[50.629525,4.300786],0],[[50.626249,4.301921],[50.626148,4.30191],[50.626051,4.3019],0],[[50.624271,4.297833],[50.624192,4.297728],[50.624112,4.297623],1]],"us":[[[50.625378,4.291878],[50.625337,4.291631],[50.6253,4.291401],0],[[50.628341,4.289858],[50.628458,4.289849],[50.62858,4.289839],0],[[50.630723,4.289256],[50.630887,4.289289],[50.631032,4.289319],0],[[50.63201,4.291426],[50.632086,4.291516],[50.632157,4.291599],0],[[50.632923,4.296177],[50.633021,4.296353],[50.633088,4.296473],0],[[50.630448,4.291837],[50.630388,4.291631],[50.630325,4.291415],0],[[50.629112,4.290944],[50.629006,4.290996],[50.628898,4.29105],0],[[50.626221,4.291611],[50.626083,4.291688],[50.625951,4.291761],0],[[50.62329,4.294385],[50.62324,4.294628],[50.623199,4.294823],0],[[50.619187,4.294387],[50.619075,4.294322],[50.618971,4.294262],0],[[50.622338,4.293617],[50.622496,4.293619],[50.622652,4.293621],0],[[50.618588,4.292769],[50.618503,4.292906],[50.618427,4.293027],0],[[50.618046,4.295762],[50.618005,4.295935],[50.617967,4.29609],0],[[50.621198,4.296314],[50.621327,4.296331],[50.621431,4.296345],0],[[50.620305,4.299898],[50.620191,4.299945],[50.620053,4.300002],0],[[50.621583,4.300489],[50.621708,4.300463],[50.621818,4.30044],0],[[50.624804,4.300731],[50.624924,4.300813],[50.625013,4.300873],0],[[50.623007,4.297146],[50.622929,4.296947],[50.622862,4.296778],0]]};
+let GPS_W=null,GPS_POS=null,GPS_ERR='';
+function gDist(a,b){const r=Math.PI/180,dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r,s=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*6371000*Math.asin(Math.sqrt(s));}
+/* GPS toujours actif dans le mode terrain, coupé ailleurs et quand l'écran est masqué */
+function terGps(on){
+  if(!navigator.geolocation){GPS_ERR='GPS indisponible sur cet appareil.';return;}
+  if(on&&GPS[S.course]&&GPS_W==null){
+    GPS_W=navigator.geolocation.watchPosition(p=>{GPS_POS={c:[p.coords.latitude,p.coords.longitude],acc:p.coords.accuracy,t:Date.now()};GPS_ERR='';gpsPaint();},
+      e=>{GPS_ERR=e.code===1?'GPS refusé : autorisez la position pour cette app dans les réglages du téléphone.':'Position GPS introuvable pour le moment.';gpsPaint();},
+      {enableHighAccuracy:true,maximumAge:3000,timeout:30000});
+  }else if(!on&&GPS_W!=null){navigator.geolocation.clearWatch(GPS_W);GPS_W=null;}
+}
+document.addEventListener('visibilitychange',()=>{if(typeof SCR==='undefined'||SCR!=='terrain')return;const v=document.visibilityState==='visible';terGps(v);if(v)gpsPaint();});
+function gpsHTML(x){
+  const G=GPS[S.course];if(!G)return'';
+  const g=G[x],head='<div class="lbl" style="color:#8a9a84">GPS · distances en mètres</div>',foot='<div class="tr-osm">© contributeurs OpenStreetMap</div>';
+  if(!g)return head+'<div class="tr-gps-n">Pas de données GPS pour ce trou.</div>'+foot;
+  const st=g[3]?'<sup>*</sup>':'';let body;
+  if(!GPS_POS)body='<div class="tr-gps-n">'+(GPS_ERR?esc(GPS_ERR):'Recherche de la position…')+'</div>';
+  else{
+    const P=GPS_POS.c,d=q=>q?Math.round(gDist(P,q)):null,dc=d(g[1]);
+    if(dc>1500)body='<div class="tr-gps-n">Vous êtes à '+(dc/1000).toFixed(1).replace('.',',')+' km de ce green : pas de distance affichée.</div>';
+    else if(!g[0])body='<div class="tr-gps-v one"><span><small>Drapeau</small><b>'+dc+st+'</b></span></div>';
+    else body='<div class="tr-gps-v"><span><small>Avant</small><b>'+d(g[0])+st+'</b></span><span class="c"><small>Centre</small><b>'+dc+st+'</b></span><span><small>Arrière</small><b>'+d(g[2])+st+'</b></span></div>';
+    const old=Date.now()-GPS_POS.t>30000;
+    body+='<div class="tr-gps-n">'+(old?'Position ancienne · ':'')+'précision ±'+Math.round(GPS_POS.acc)+' m'+(GPS_POS.acc>25?' (faible)':'')+(g[3]?' · * estimé':'')+(GPS_ERR?' · '+esc(GPS_ERR):'')+'</div>';
+  }
+  return head+body+foot;
+}
+function gpsPaint(){const el=$('ter-gps');if(el&&SCR==='terrain'&&TER.h!=null)el.innerHTML=gpsHTML(TER.h);}
 /* Départs utilisés par les joueurs de la partie (ou du tour), dans l'ordre du parcours, qui ont des distances */
 function usedTees(){
   const D=DIST[S.course];if(!D)return[];
@@ -644,7 +686,7 @@ function show(n){
   else if(n==='w5')rPlayers();
   else if(n==='w3')rChal();
   if(n==='partie'&&TER_DIRTY){TER_DIRTY=false;rCard();updateScores();}
-  terWake(n==='terrain');
+  terWake(n==='terrain');terGps(n==='terrain');
   rWiz();
 }
 function ensureGuard(){if(GUARD)return;try{history.pushState({gtc:1},'',location.pathname+location.search);GUARD=true;}catch(e){}}
@@ -1432,6 +1474,7 @@ function rTer(){
   const ut=usedTees();
   let h='<div class="tr-top"><b>Trou '+(x+1)+'</b><span>par '+par+' · index '+H.si[x]+'</span></div>'+
    (ut.length?'<div class="tr-dist'+(ut.length===1?' one':'')+'" aria-label="Distances du trou">'+ut.map(t=>'<span>'+teeChip(t)+distOf(t,x)+' <small>m</small></span>').join('')+'</div>':'')+
+   (GPS[S.course]?'<div id="ter-gps" class="tr-gps" aria-live="polite">'+gpsHTML(x)+'</div>':'')+
    '<div class="tr-chips">'+hs.map(k=>'<button class="tr-h'+(doneH(k)?' done':'')+(k===x?' cur':'')+'" data-act="ter-go" data-v="'+k+'" aria-label="Trou '+(k+1)+'">'+(k+1)+'</button>').join('')+'</div>'+
    warns.map(w=>'<div class="note">'+esc(w)+'</div>').join('');
   units.forEach(u=>{
