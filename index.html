@@ -319,7 +319,25 @@ body[data-scr="accueil"]{padding-bottom:max(20px,env(safe-area-inset-bottom,0px)
  .home .hb{flex-direction:column;align-items:flex-start;gap:12px;min-height:150px}
  .home.solo .hb-new{grid-column:1/-1}
  .home .hlink{grid-column:1/-1;justify-self:center}
+ .home .fbst{grid-column:1/-1}
 }
+/* Écran « Qui es-tu ? » et joueurs partagés (22/12/2026, étape 3 de 5.9) */
+.who{position:fixed;inset:0;z-index:1000;background:var(--bg);color:var(--ink);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));font-family:var(--f-body)}
+.who-in{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.who h2{font-family:var(--f-head);font-size:26px;margin:8px 0 0}
+.who p{margin:0}
+.who-f{display:flex;flex-direction:column;gap:4px;font-weight:600}
+.who-f input,.who-f select{font:inherit;font-size:20px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.who-f input[type=password]{letter-spacing:.5em;text-align:center;font-size:28px}
+.who-err{color:var(--bad);font-weight:600}
+.who-back{align-self:flex-start;background:none;border:0;color:var(--accent);font:inherit;font-weight:600;padding:8px 0;cursor:pointer}
+.who .wbig{min-height:52px;font-size:17px;border-radius:12px}
+body.who-on{overflow:hidden}
+.me-l{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--soft)}
+/* Voyant de la base partagée Firebase (22/12/2026, étape 2 de 5.9) */
+.fbst{align-self:center;justify-self:center;font-size:12px;color:var(--muted)}
+.fbst[data-st="on"]{color:#2e7d32}
+.fbst[data-st="err"]{color:#c62828}
 /* barre d'écran et progression */
 .scrbar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scrbar .prog{position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px;background:var(--line);overflow:hidden}
@@ -938,7 +956,8 @@ function rHome(){
    '<button class="hb hb-new" data-act="newgame"><span class="hi">'+ICO.flag+'</span><span class="ht"><b>Nouvelle partie</b><small>Type, parcours, défis, formule, joueurs</small></span></button>'+res+
    '<div class="hgrid"><button class="hb" data-act="scr" data-v="parties"><span class="hi">'+ICO.list+'</span><span class="ht"><b>Parties</b><small>'+Store.games.length+' sauvegardée'+(Store.games.length>1?'s':'')+'</small></span></button>'+
    '<button class="hb" data-act="scr" data-v="liste"><span class="hi">'+ICO.user+'</span><span class="ht"><b>Joueurs</b><small>'+Store.players.length+' enregistré'+(Store.players.length>1?'s':'')+'</small></span></button></div>'+
-   '<button class="hlink" data-act="rules-home">Règles des formules</button></div>';
+   '<button class="hlink" data-act="rules-home">Règles des formules</button>'+
+   '<span class="fbst" id="fbst" data-st="'+FB_ST.k+'">'+esc(FB_ST.t)+'</span></div>';
 }
 function stepWhy(k){
   if(k<5)return'';
@@ -1203,6 +1222,9 @@ function updateScores(){
 const uid2=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const LSK={players:'tournette-players-v1',games:'tournette-games-v1'};
+/* Base partagée Firebase : remplie par le script en bas de page (étape 2 de 5.9) */
+var FB={on:true,user:null},FB_ST={k:'wait',t:'☁︎ connexion…'};
+FB.loaded=new Promise(r=>{FB._loaded=r;});
 let DBH=null,LASTRANK=[],LASTEFF={},LASTINDIV=[],LASTGROSS=[],LASTGROSST=[],toastT=null,gEdit={},gConf={},UI={roster:false,games:false};
 const dirty={r:false,g:false};
 function toast(m){const e=$('toast');if(!e)return;e.textContent=m;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{e.hidden=true;},3800);}
@@ -1213,6 +1235,9 @@ const Store={mode:'local',status:'loading',players:[],games:[],q:Promise.resolve
     this.players=this.lsRead('players');this.games=this.lsRead('games');
     let db=null;
     try{if(window.claude&&window.claude.use)db=await window.claude.use('db');}catch(e){db=null;}
+    if(!db&&FB.on){this.mode='fb';this.players=[];this.status='loading';onStore();const ok=await FB.loaded;
+      if(ok){fbStart();return;}
+      this.mode='local';this.players=this.lsRead('players');this.status='ok';onStore();rWho();return;}
     if(!db){this.mode='local';this.status='ok';onStore();return;}
     this.mode='db';DBH=db;this.players=[];this.games=[];this.status='loading';onStore();
     const t=setTimeout(()=>{if(this.status==='loading'){this.status='slow';onStore();}},10000);
@@ -1220,6 +1245,7 @@ const Store={mode:'local',status:'loading',players:[],games:[],q:Promise.resolve
     sub('players');sub('games');
   },
   put(k,doc){
+    if(this.mode==='fb'&&k==='players')return fbPutPlayer(doc);
     const body=clone(doc),id=body.id;delete body.id;
     const op=async()=>{
       if(this.mode==='db'){await DBH.collection(k).doc(id).set(body);}
@@ -1229,6 +1255,7 @@ const Store={mode:'local',status:'loading',players:[],games:[],q:Promise.resolve
     this.q=pr;return pr;
   },
   del(k,id){
+    if(this.mode==='fb'&&k==='players')return fbDelPlayer(id);
     const op=async()=>{
       if(this.mode==='db'){await DBH.collection(k).doc(id).delete();}
       else{this[k]=this[k].filter(x=>x.id!==id);this.lsWrite(k);onStore();}
@@ -1238,6 +1265,12 @@ const Store={mode:'local',status:'loading',players:[],games:[],q:Promise.resolve
   }
 };
 function storeNote(){
+  if(Store.mode==='fb'){
+    if(Store.status==='loading')return'Chargement de la liste partagée…';
+    if(Store.status==='slow')return'La liste partagée ne répond pas encore (réseau ?), elle peut être incomplète.';
+    if(Store.status==='error')return'Lecture de la liste partagée impossible pour le moment.';
+    return'Liste partagée entre amis. Les changements faits sans réseau partent tout seuls au retour du réseau.';
+  }
   if(Store.mode==='local')return'Enregistré sur cet appareil. Les données restent sur ce téléphone et l’application fonctionne hors ligne.';
   if(Store.status==='loading')return'Chargement des données…';
   if(Store.status==='slow')return'Les données ne répondent pas encore, la liste peut être incomplète.';
@@ -1250,6 +1283,189 @@ function onStore(){
   rBar();rosterSafe();gamesSafe();
 }
 function rBar(){rHome();}
+/* ===== Joueurs partagés : Firebase (étape 3 de 5.9, 22/12/2026) =====
+   players/{id} fiches · photos/{id} vignettes · secrets/{id} empreinte du code · devices/{uid} « ce téléphone = tel joueur ».
+   Les droits réels sont vérifiés par les règles Firestore (fichier firestore.rules) ; ici, l'app n'affiche que ce qui est permis. */
+const ME_K='gtc-me';
+let ME=null,PHOTOS={},PL_RAW=[],FB_SUB={pl:null,ph:null},FB_SLOW=null;
+let WHO={v:'list',pid:null,err:'',msg:'',busy:false};
+try{ME=JSON.parse(localStorage.getItem(ME_K)||'null');}catch(e){ME=null;}
+function setMe(m){ME=m;try{if(m)localStorage.setItem(ME_K,JSON.stringify(m));else localStorage.removeItem(ME_K);}catch(e){}}
+const fbOn=()=>Store.mode==='fb';
+const normName=s=>String(s||'').trim().toLowerCase();
+const myPlayer=()=>(ME&&PL_RAW.find(x=>x.id===ME.pid))||null;
+const isAdmin=()=>{const m=myPlayer();return !!(m&&m.admin===true);};
+const canEditP=r=>!fbOn()||isAdmin()||!!(ME&&r&&r.id===ME.pid);
+const canAddP=()=>!fbOn()||isAdmin();
+const fbDoc=(c,id)=>FB.F.doc(FB.db,c,id);
+function fbErr(e,what){console.warn('Firebase',what||'',e);toast((what||'Enregistrement')+' refusé'+(e&&e.code==='permission-denied'?' : vous n’avez pas les droits.':(e&&e.code?' ('+e.code+').':'.')));}
+async function sha256hex(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+function fbMerge(){
+  Store.players=PL_RAW.map(p=>Object.assign({},p,{ph:PHOTOS[p.id]||''}));
+  onStore();if(SCR==='fiche'&&!insideActive('s-redit'))rREdit();
+}
+/* appelé par le script Firebase (bas de page) à chaque changement de connexion anonyme */
+function fbUser(u){FB.user=u||null;if(u&&fbOn())fbStart();else rWho();}
+function fbStart(){
+  if(!fbOn())return;
+  if(!FB.user){rWho();return;}
+  if(ME&&ME.uid!==FB.user.uid)setMe(null);
+  if(!FB_SUB.pl){
+    clearTimeout(FB_SLOW);FB_SLOW=setTimeout(()=>{if(Store.status==='loading'){Store.status='slow';onStore();rWho();}},10000);
+    FB_SUB.pl=FB.F.onSnapshot(FB.F.collection(FB.db,'players'),{includeMetadataChanges:true},snap=>{
+      PL_RAW=snap.docs.map(d=>Object.assign({},d.data(),{id:d.id}));
+      if(!snap.metadata.fromCache||PL_RAW.length){Store.status='ok';clearTimeout(FB_SLOW);}
+      if(!snap.metadata.fromCache)fbCheckMe();
+      fbMerge();rWho();
+    },e=>{console.warn('Firebase joueurs',e);FB_SUB.pl=null;Store.status='error';onStore();rWho();});
+  }
+  if(!ME)fbRestoreMe();
+  fbPhotos();rWho();
+}
+async function fbRestoreMe(){ /* même téléphone, mais mémoire de l'app effacée : retrouver qui il est */
+  try{const d=await FB.F.getDoc(fbDoc('devices',FB.user.uid));if(d.exists()&&!ME){const x=d.data();setMe({pid:x.pid,c:x.c,uid:FB.user.uid});fbPhotos();fbMerge();rWho();}}catch(e){}
+}
+function fbPhotos(){
+  if(FB_SUB.ph||!ME||!FB.user)return;
+  FB_SUB.ph=FB.F.onSnapshot(FB.F.collection(FB.db,'photos'),snap=>{PHOTOS={};snap.docs.forEach(d=>{PHOTOS[d.id]=d.data().ph||'';});fbMerge();},
+    e=>{console.warn('Firebase photos',e);FB_SUB.ph=null;});
+}
+function fbStopPhotos(){if(FB_SUB.ph){FB_SUB.ph();FB_SUB.ph=null;}PHOTOS={};}
+function fbCheckMe(){ /* fiche retirée ou code remis à zéro par l'administrateur */
+  if(!ME)return;const p=PL_RAW.find(x=>x.id===ME.pid);
+  if(!p||p.claimed!==true){setMe(null);fbStopPhotos();WHO={v:'list',pid:null,err:'',busy:false,msg:'Ta fiche a été remise à zéro (ou retirée) par l’administrateur : choisis ton nom et un nouveau code.'};}
+}
+function fbPutPlayer(doc){
+  const id=doc.id,old=PL_RAW.find(x=>x.id===id);
+  if(old?!canEditP(old):!canAddP()){toast('Vous ne pouvez modifier que votre propre fiche.');return Promise.resolve(false);}
+  const nm=String(doc.name||'').trim();
+  if(!nm){toast('Le nom ne peut pas être vide.');fbMerge();return Promise.resolve(false);}
+  const body={name:nm.slice(0,60),sex:doc.sex==='F'?'F':'M',tee:String(doc.tee||'Y'),hi:String(doc.hi==null?'':doc.hi),updated:new Date().toISOString(),by:FB.user?FB.user.uid:''};
+  if(!old)body.claimed=false;
+  const full=Object.assign({},old||{},body,{id}),i=PL_RAW.findIndex(x=>x.id===id);if(i>=0)PL_RAW[i]=full;else PL_RAW.push(full);
+  const jobs=[FB.F.setDoc(fbDoc('players',id),body,{merge:true})],ph=doc.ph||'';
+  if(ph!==(PHOTOS[id]||'')){PHOTOS[id]=ph;jobs.push(ph?FB.F.setDoc(fbDoc('photos',id),{ph}):FB.F.deleteDoc(fbDoc('photos',id)));}
+  fbMerge();
+  Promise.all(jobs).catch(e=>fbErr(e));
+  return Promise.resolve(true);
+}
+function fbDelPlayer(id){
+  if(!isAdmin()){toast('Seul l’administrateur peut retirer un joueur de la liste.');return Promise.resolve(false);}
+  if(ME&&id===ME.pid){toast('Vous ne pouvez pas retirer votre propre fiche.');return Promise.resolve(false);}
+  const b=FB.F.writeBatch(FB.db);['players','photos','secrets'].forEach(c=>b.delete(fbDoc(c,id)));
+  PL_RAW=PL_RAW.filter(x=>x.id!==id);delete PHOTOS[id];fbMerge();
+  b.commit().catch(e=>fbErr(e,'Suppression'));
+  return Promise.resolve(true);
+}
+function fbResetCode(id){
+  const p=PL_RAW.find(x=>x.id===id);if(!p||!isAdmin()||(ME&&id===ME.pid))return;
+  if(!confirm('Remettre à zéro le code de « '+p.name+' » ?\nSes téléphones ne seront plus reconnus : il devra choisir son nom et un nouveau code.'))return;
+  const b=FB.F.writeBatch(FB.db);b.delete(fbDoc('secrets',id));b.set(fbDoc('players',id),{claimed:false,updated:new Date().toISOString(),by:FB.user.uid},{merge:true});
+  b.commit().then(()=>{toast('Code de « '+p.name+' » remis à zéro.');},e=>fbErr(e,'Remise à zéro'));
+}
+async function fbClaim(kind,pid,code,extra){ /* kind : 'code' (fiche avec code), 'free' (fiche libre), 'new' (nouvelle fiche) */
+  if(!navigator.onLine||!FB.user)throw{msg:'Pas de réseau : la première identification demande une connexion internet.'};
+  const uid=FB.user.uid,h=await sha256hex(pid+':'+code),b=FB.F.writeBatch(FB.db);
+  if(kind==='new')b.set(fbDoc('players',pid),{name:extra.name,sex:extra.sex,tee:'Y',hi:'',claimed:true,updated:new Date().toISOString(),by:uid});
+  if(kind!=='code')b.set(fbDoc('secrets',pid),{h});
+  b.set(fbDoc('devices',uid),{pid,c:code});
+  if(kind==='free')b.update(fbDoc('players',pid),{claimed:true});
+  let to;const tmo=new Promise((_,rej)=>{to=setTimeout(()=>rej({code:'timeout'}),20000);});
+  try{await Promise.race([b.commit(),tmo]);}finally{clearTimeout(to);}
+  setMe({pid,c:code,uid});fbPhotos();fbMerge();
+}
+function fbSwitch(){
+  if(!confirm('Changer de joueur sur ce téléphone ?\nIl faudra ensuite choisir un nom et taper son code.'))return;
+  if(FB.user)FB.F.deleteDoc(fbDoc('devices',FB.user.uid)).catch(()=>{});
+  setMe(null);fbStopPhotos();fbMerge();WHO={v:'list',pid:null,err:'',msg:'',busy:false};rWho(true);
+}
+function fbToImport(){const names=new Set(PL_RAW.map(x=>normName(x.name)));return Store.lsRead('players').filter(r=>normName(r.name)&&!names.has(normName(r.name))&&!PL_RAW.some(x=>x.id===r.id));}
+function fbImport(){
+  if(!isAdmin())return;const L=fbToImport();
+  if(!L.length){toast('Tous vos joueurs sont déjà dans la liste partagée.');return;}
+  if(!confirm('Envoyer '+L.length+' joueur'+(L.length>1?'s':'')+' de ce téléphone dans la liste partagée ?\nIls n’auront pas de code : chacun posera le sien en choisissant son nom.'))return;
+  const now=new Date().toISOString(),jobs=[];
+  L.forEach(r=>{
+    const body={name:String(r.name).trim().slice(0,60),sex:r.sex==='F'?'F':'M',tee:String(r.tee||'Y'),hi:String(r.hi==null?'':r.hi),claimed:false,updated:now,by:FB.user.uid};
+    jobs.push(FB.F.setDoc(fbDoc('players',r.id),body));
+    if(r.ph)jobs.push(FB.F.setDoc(fbDoc('photos',r.id),{ph:r.ph}));
+  });
+  toast('Envoi en cours…');
+  Promise.all(jobs).then(()=>toast(L.length+' joueur'+(L.length>1?'s':'')+' envoyé'+(L.length>1?'s':'')+' dans la liste partagée.'),e=>fbErr(e,'Envoi'));
+}
+function meLine(){
+  if(!fbOn()||!ME)return'';const p=myPlayer();
+  return'<div class="me-l"><span>Ce téléphone : <b>'+esc(p?p.name:'…')+'</b>'+(isAdmin()?' · administrateur':'')+'</span><button class="btn" data-act="me-switch">Changer de joueur</button></div>';
+}
+function adminTools(){
+  if(!fbOn()||!isAdmin())return'';const n=fbToImport().length;
+  return n?'<div class="row"><button class="btn" data-act="fb-import">Envoyer mes '+n+' joueur'+(n>1?'s':'')+' du téléphone dans la liste partagée</button></div>':'';
+}
+/* ---- écran « Qui es-tu ? » (obligatoire tant que le téléphone n'est pas reconnu) ---- */
+const needWho=()=>fbOn()&&!ME;
+function rWho(force){
+  let el=document.getElementById('who');
+  if(!needWho()){if(el)el.remove();document.body.classList.remove('who-on');return;}
+  if(!el){el=document.createElement('div');el.id='who';el.className='who';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Qui es-tu ?');
+    document.body.appendChild(el);el.addEventListener('click',whoClick);
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){const ok=el.querySelector('[data-w="ok"]');if(ok){e.preventDefault();ok.click();}}});}
+  document.body.classList.add('who-on');
+  if(!force&&WHO.v!=='list'&&el.querySelector('input'))return; /* ne pas effacer une saisie en cours */
+  el.innerHTML='<div class="who-in">'+whoHtml()+'</div>';
+}
+const whoCode=(id,lbl)=>'<label class="who-f"><span>'+lbl+'</span><input id="who-'+id+'" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></label>';
+function whoHtml(){
+  const msg=WHO.msg?'<p class="why">'+esc(WHO.msg)+'</p>':'',err=WHO.err?'<p class="who-err" role="alert">'+esc(WHO.err)+'</p>':'';
+  const back='<button class="who-back" data-w="back">← Retour</button>';
+  if(!FB.user)return'<h2>Bienvenue !</h2><p>'+(navigator.onLine?'Connexion en cours…':'Pas de réseau. La première ouverture de l’app demande une connexion internet : réessaie dès que tu as du réseau.')+'</p>';
+  if(WHO.v==='code'){
+    const p=PL_RAW.find(x=>x.id===WHO.pid);if(!p){WHO.v='list';return whoHtml();}
+    const cl=p.claimed===true;
+    return back+'<h2>'+esc(p.name)+'</h2>'+(cl?'<p>Tape ton code à 4 chiffres.</p>'+whoCode('c1','Code'):'<p>Choisis ton code à 4 chiffres et tape-le deux fois. Retiens-le : il te servira si tu changes de téléphone.</p>'+whoCode('c1','Code')+whoCode('c2','Confirme le code'))+
+      err+'<button class="btn pri wbig" data-w="ok">Valider</button>'+(cl?'<p class="sub">Code oublié ? Demande à l’administrateur de le remettre à zéro.</p>':'');
+  }
+  if(WHO.v==='new')return back+'<h2>Ma fiche</h2><p>Ton nom tel que tes amis le connaissent. Tu compléteras ensuite ton départ, ton index et ta photo.</p>'+
+    '<label class="who-f"><span>Nom</span><input id="who-name" maxlength="60" autocomplete="name"></label>'+
+    '<label class="who-f"><span>Sexe</span><select id="who-sex"><option value="M">Homme</option><option value="F">Dame</option></select></label>'+
+    whoCode('c1','Code à 4 chiffres')+whoCode('c2','Confirme le code')+err+'<button class="btn pri wbig" data-w="ok">Créer ma fiche</button>';
+  const L=PL_RAW.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr'));
+  let body;
+  if(Store.status==='loading')body='<p>Chargement de la liste des joueurs…</p>';
+  else if(Store.status==='error')body='<p class="who-err">Impossible de lire la liste des joueurs pour le moment. Vérifie le réseau et rouvre l’app.</p>';
+  else body=(Store.status==='slow'?'<p class="sub">La liste met du temps à arriver (réseau ?).</p>':'')+(L.length?'<div class="rlist">'+L.map(r=>'<button class="rl" data-w="pick" data-id="'+esc(r.id)+'"><span class="av" style="background:'+avColor(r.name)+'" aria-hidden="true">'+esc(initials(r.name))+'</span><span class="rl-t"><b>'+esc(r.name||'Sans nom')+'</b><small>'+(r.claimed===true?'Code déjà choisi':'Pas encore de code')+'</small></span><span class="rl-c" aria-hidden="true">›</span></button>').join('')+'</div>':'<p>La liste est encore vide.</p>');
+  return'<h2>Qui es-tu ?</h2>'+msg+'<p>Touche ton nom. Tu choisiras ensuite un code à 4 chiffres : il protège ta fiche et te servira si tu changes de téléphone.</p>'+body+err+
+    (Store.status==='ok'||Store.status==='slow'?'<button class="btn wbig" data-w="new">Je ne suis pas dans la liste</button>':'');
+}
+async function whoClick(e){
+  const b=e.target.closest('[data-w]');if(!b||WHO.busy)return;const w=b.dataset.w;
+  const reset=v=>{WHO={v,pid:null,err:'',msg:WHO.msg,busy:false};};
+  if(w==='pick'){reset('code');WHO.pid=b.dataset.id;rWho(true);const i=document.getElementById('who-c1');if(i)i.focus();return;}
+  if(w==='new'){reset('new');rWho(true);const i=document.getElementById('who-name');if(i)i.focus();return;}
+  if(w==='back'){reset('list');rWho(true);return;}
+  if(w!=='ok')return;
+  const val=id=>{const i=document.getElementById('who-'+id);return i?i.value.trim():'';};
+  const fail=m=>{WHO.err=m;WHO.busy=false;rWho(true);};
+  const c1=val('c1'),c2=val('c2');let kind,pid,extra=null;
+  if(WHO.v==='new'){
+    const nm=val('name');if(!nm)return fail('Indique ton nom.');
+    if(PL_RAW.some(x=>normName(x.name)===normName(nm)))return fail('« '+nm+' » est déjà dans la liste : reviens en arrière et touche ton nom.');
+    kind='new';pid='p'+uid2();extra={name:nm.slice(0,60),sex:val('sex')==='F'?'F':'M'};
+  }else{
+    const p=PL_RAW.find(x=>x.id===WHO.pid);if(!p)return fail('Cette fiche n’existe plus.');
+    pid=p.id;kind=p.claimed===true?'code':'free';
+  }
+  if(!/^\d{4}$/.test(c1))return fail('Le code doit faire exactement 4 chiffres.');
+  if(kind!=='code'&&c2!==c1)return fail('Les deux codes ne sont pas identiques.');
+  WHO.busy=true;WHO.err='';b.disabled=true;b.textContent='Vérification…';
+  try{
+    await fbClaim(kind,pid,c1,extra);
+    WHO={v:'list',pid:null,err:'',msg:'',busy:false};rWho();
+    const p=myPlayer();toast('Bienvenue'+(p?' '+p.name:'')+' ! Ce téléphone est maintenant reconnu.');
+    if(kind==='new'){RED=pid;go('fiche');}
+  }catch(x){
+    fail(x&&x.msg?x.msg:x&&x.code==='permission-denied'?(kind==='code'?'Code incorrect.':kind==='free'?'Cette fiche vient de recevoir un code. Si c’est la tienne, reviens en arrière et tape ce code.':'Création refusée.'):x&&x.code==='timeout'?'Le réseau ne répond pas. Réessaie dans un instant.':'Impossible pour le moment'+(x&&x.code?' ('+x.code+')':'')+'.');
+  }
+}
 function insideActive(id){const a=document.activeElement,c=$(id);return !!(a&&c&&c.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName));}
 function rosterSafe(){if(insideActive('s-roster')){dirty.r=true;return;}rRoster();}
 function gamesSafe(){if(insideActive('games-list')){dirty.g=true;return;}rGames();}
@@ -1270,7 +1486,7 @@ async function onPhFile(e){
     const w=bmp.width||bmp.naturalWidth,h=bmp.height||bmp.naturalHeight,sz=Math.min(w,h),c=document.createElement('canvas');c.width=c.height=160;
     c.getContext('2d').drawImage(bmp,(w-sz)/2,(h-sz)/2,sz,sz,0,0,160,160);
     const url=c.toDataURL('image/jpeg',.82);
-    if(tg.r){const r=Store.players.find(x=>x.id===tg.r);if(r){r.ph=url;r.updated=new Date().toISOString();Store.put('players',r).then(()=>{if(SCR==='fiche')rREdit();});}}
+    if(tg.r){const r=Store.players.find(x=>x.id===tg.r);if(r&&canEditP(r)){r.ph=url;r.updated=new Date().toISOString();Store.put('players',r).then(()=>{if(SCR==='fiche')rREdit();});}}
     else{const t=findT(tg.t),p=t&&t.players.find(x=>x.id===tg.p);if(p){p.ph=url;rPlayers();rDerived();}}
   }catch(x){toast('Photo illisible. Essayez une autre image.');}
 }
@@ -1280,7 +1496,7 @@ function updRCH(r){const el=$('rch-'+r.id);if(!el)return;const rt=rating(S.cours
   el.innerHTML=ch==null?'<span style="color:var(--bad)" title="'+(rt?'Index invalide':'Pas de table pour ce départ')+'">—</span>':teeChip(r.tee)+'HCP '+(ch<0?'+'+(-ch):ch)+(rt&&rt.est?' *':'');}
 function hcpText(r){const rt=rating(S.course,S.loop,r.tee,r.sex),ch=courseHcp(parseHI(r.hi),rt,S.loop);return ch==null?'HCP —':'HCP '+(ch<0?'+'+(-ch):ch)+(rt&&rt.est?' *':'');}
 function rosterLine(r){
-  return'<button class="rl" data-act="r-open" data-r="'+esc(r.id)+'"><span class="av" style="background:'+avColor(r.name)+'" aria-hidden="true">'+avInner(r.name,r.ph)+'</span><span class="rl-t"><b>'+esc(r.name||'Sans nom')+'</b><small>'+teeChip(r.tee)+esc(TEES[r.tee]||'')+' · Index '+esc(r.hi||'—')+' · '+esc(hcpText(r))+'</small></span><span class="rl-c" aria-hidden="true">›</span></button>';
+  return'<button class="rl" data-act="r-open" data-r="'+esc(r.id)+'"><span class="av" style="background:'+avColor(r.name)+'" aria-hidden="true">'+avInner(r.name,r.ph)+'</span><span class="rl-t"><b>'+esc(r.name||'Sans nom')+'</b><small>'+teeChip(r.tee)+esc(TEES[r.tee]||'')+' · Index '+esc(r.hi||'—')+' · '+esc(hcpText(r))+(fbOn()&&isAdmin()&&r.claimed!==true?' · sans code':'')+'</small></span><span class="rl-c" aria-hidden="true">›</span></button>';
 }
 function rosterRow(r){
   return'<div class="prow" data-r="'+esc(r.id)+'"><div class="nm nmw"><span class="avw"><label class="av" style="background:'+avColor(r.name)+'" aria-label="Photo du joueur">'+avInner(r.name,r.ph)+'<input type="file" accept="image/*" class="phf" aria-label="Choisir une photo"></label>'+(r.ph?'<button class="avx" data-act="av-del" aria-label="Retirer la photo">×</button>':'')+'</span><input data-rf="name" value="'+esc(r.name)+'" aria-label="Nom"></div><select data-rf="sex" aria-label="Sexe"><option value="M"'+(r.sex==='M'?' selected':'')+'>Homme</option><option value="F"'+(r.sex==='F'?' selected':'')+'>Dame</option></select>'+
@@ -1289,9 +1505,9 @@ function rosterRow(r){
 }
 function rRoster(){
   const L=sortedPlayers();
-  $('s-roster').innerHTML='<h2>Joueurs enregistrés</h2><p class="sub store-note" style="margin:0">'+esc(storeNote())+'</p><p class="sub" style="margin:0">Touchez un joueur pour modifier sa fiche (nom, photo, sexe, départ, index). Réutilisez-les dans un flight ou une équipe avec « Joueur enregistré… ».</p>'+
+  $('s-roster').innerHTML='<h2>Joueurs enregistrés</h2>'+meLine()+'<p class="sub store-note" style="margin:0">'+esc(storeNote())+'</p><p class="sub" style="margin:0">'+(fbOn()&&!isAdmin()?'Touchez votre nom pour modifier votre fiche (nom, photo, sexe, départ, index). Les fiches des autres sont en lecture seule.':'Touchez un joueur pour modifier sa fiche (nom, photo, sexe, départ, index).')+' Réutilisez-les dans un flight ou une équipe avec « Joueur enregistré… ».</p>'+adminTools()+
    (L.length?'<div class="rlist">'+L.map(rosterLine).join('')+'</div>':'<p class="ok" style="margin:0">'+(Store.status==='loading'&&Store.mode==='db'?'Chargement…':'Aucun joueur enregistré. Ajoutez-en un ici, ou utilisez « Enregistrer » sur un joueur du formulaire.')+'</p>')+
-   '<div class="row"><button class="btn pri" data-act="r-new">+ Nouveau joueur</button></div>';
+   (canAddP()?'<div class="row"><button class="btn pri" data-act="r-new">+ Nouveau joueur</button></div>':'');
 }
 let REDT=0;
 function rREdit(n){
@@ -1301,9 +1517,14 @@ function rREdit(n){
     if(RED&&(n||0)<8){clearTimeout(REDT);REDT=setTimeout(()=>{if(SCR==='fiche')rREdit((n||0)+1);},60);return;}
     el.innerHTML='';if(SCR==='fiche'){RED=null;uiBack();}return;
   }
-  el.innerHTML='<h2>Fiche du joueur</h2><p class="sub" style="margin:0">Touchez le rond pour ajouter ou changer la photo. Les changements sont enregistrés tout de suite.</p>'+
-   rosterRow(r).replace('data-act="r-del" aria-label="Retirer de la liste">×</button>','data-act="r-del">Retirer de la liste</button>')+
-   '<div class="row"><button class="btn pri" data-act="scr-back">OK, retour à la liste</button></div>';
+  const ro=!canEditP(r),DEL='<button class="btn x" data-act="r-del" aria-label="Retirer de la liste">×</button>';
+  let row=rosterRow(r);
+  if(ro)row=row.replace(/<input type="file"[^>]*>/,'').replace(/<button class="avx"[^>]*>×<\/button>/,'').replace(/<(input|select) data-rf/g,'<$1 disabled data-rf').replace(DEL,'');
+  else if(fbOn()&&(!isAdmin()||(ME&&r.id===ME.pid)))row=row.replace(DEL,'');
+  else row=row.replace(DEL,'<button class="btn x" data-act="r-del">Retirer de la liste</button>');
+  const reset=fbOn()&&isAdmin()&&r.claimed===true&&!(ME&&r.id===ME.pid)?'<button class="btn" data-act="r-reset" data-r="'+esc(r.id)+'">Remettre son code à zéro</button>':'';
+  el.innerHTML='<h2>Fiche du joueur</h2><p class="sub" style="margin:0">'+(ro?'Seul ce joueur (ou l’administrateur) peut modifier cette fiche.':'Touchez le rond pour ajouter ou changer la photo. Les changements sont enregistrés tout de suite.')+'</p>'+
+   row+'<div class="row"><button class="btn pri" data-act="scr-back">OK, retour à la liste</button>'+reset+'</div>';
   updRCH(r);
 }
 const todayStr=()=>new Date().toLocaleDateString('sv-SE');
@@ -1607,6 +1828,7 @@ function handleStoreAct(act,b){
     const t=findT(b.closest('[data-t]').dataset.t),p=t&&t.players.find(x=>x.id===b.closest('[data-p]').dataset.p);if(!p)return true;
     const nm=String(p.name||'').trim();if(!nm){toast('Donnez un nom au joueur avant de l’enregistrer.');return true;}
     const ex=Store.players.find(r=>String(r.name||'').trim().toLowerCase()===nm.toLowerCase());
+    if(fbOn()&&!isAdmin()&&!(ex&&ME&&ex.id===ME.pid)){toast('Dans la liste partagée, vous ne pouvez enregistrer que votre propre fiche.');return true;}
     const doc=Object.assign({},ex||{id:'p'+uid2()},{name:nm,sex:p.sex,tee:p.tee,hi:p.hi,ph:p.ph||(ex&&ex.ph)||'',updated:new Date().toISOString()});
     if(ex)Object.assign(ex,doc);
     Store.put('players',doc).then(ok=>{if(ok)toast('« '+nm+' » '+(ex?'mis à jour dans':'ajouté à')+' la liste.');});return true;
@@ -1643,11 +1865,15 @@ function handleStoreAct(act,b){
   if(act==='sh-save'){shSave();return true;}
   if(act==='sh-copy'){shCopy();return true;}
   if(act==='av'){const rw=b.closest('[data-r]');pickPhoto(rw?{r:rw.dataset.r}:{t:b.closest('[data-t]').dataset.t,p:b.closest('[data-p]').dataset.p});return true;}
-  if(act==='av-del'){const rw=b.closest('[data-r]');if(rw){const r=Store.players.find(x=>x.id===rw.dataset.r);if(r){r.ph='';r.updated=new Date().toISOString();Store.put('players',r).then(()=>{if(SCR==='fiche')rREdit();});}}else{const t=findT(b.closest('[data-t]').dataset.t),p=t&&t.players.find(x=>x.id===b.closest('[data-p]').dataset.p);if(p){delete p.ph;rPlayers();rDerived();}}return true;}
+  if(act==='av-del'){const rw=b.closest('[data-r]');if(rw){const r=Store.players.find(x=>x.id===rw.dataset.r);if(r&&canEditP(r)){r.ph='';r.updated=new Date().toISOString();Store.put('players',r).then(()=>{if(SCR==='fiche')rREdit();});}}else{const t=findT(b.closest('[data-t]').dataset.t),p=t&&t.players.find(x=>x.id===b.closest('[data-p]').dataset.p);if(p){delete p.ph;rPlayers();rDerived();}}return true;}
   if(act==='imp-new'){impInit();go('import');return true;}
   if(act==='imp-loop'){IMP.loop=b.dataset.v;rImp();return true;}
   if(act==='imp-save'){impSave();return true;}
   if(act==='r-open'){RED=b.dataset.r;go('fiche');return true;}
+  if(act==='me-switch'){fbSwitch();return true;}
+  if(act==='fb-import'){fbImport();return true;}
+  if(act==='r-reset'){fbResetCode(b.dataset.r);return true;}
+  if(act==='r-new'&&!canAddP()){toast('Seul l’administrateur peut créer des fiches pour d’autres joueurs.');return true;}
   if(act==='r-new'){const nid='p'+uid2();Store.put('players',{id:nid,name:'Nouveau joueur',sex:'M',tee:'Y',hi:'',updated:new Date().toISOString()});RED=nid;go('fiche');focusNewRoster();return true;}
   if(act==='r-del'){const r=b.closest('[data-r]');const wasF=SCR==='fiche';Store.del('players',r.dataset.r).then(ok=>{if(ok){toast('Joueur retiré de la liste.');if(wasF&&SCR==='fiche'){RED=null;uiBack();}}});return true;}
   if(act==='g-save'){
@@ -1693,7 +1919,7 @@ function handleStoreChange(el){
     t.players.push(mkPlayer(r.name,r.sex,r.tee,r.hi,r.ph));rPlayers();rDerived();return true;
   }
   if(el.dataset.rf){
-    const row=el.closest('[data-r]'),r=row&&Store.players.find(x=>x.id===row.dataset.r);if(!r)return true;
+    const row=el.closest('[data-r]'),r=row&&Store.players.find(x=>x.id===row.dataset.r);if(!r||!canEditP(r))return true;
     r[el.dataset.rf]=el.value;r.updated=new Date().toISOString();updRCH(r);Store.put('players',r);return true;
   }
   return false;
@@ -2054,6 +2280,49 @@ Store.init();
 
 
 
+<script type="module">
+/* Base partagée Firebase (22/12/2026, étape 2 de 5.9).
+   Pour l'instant : connexion anonyme du téléphone et base Firestore avec mode hors connexion.
+   Aucune donnée n'est encore lue ni écrite : joueurs et parties restent sur le téléphone.
+   Ces valeurs ne sont pas secrètes : la protection vient des règles de sécurité Firestore. */
+const FB_V='13.5.1', FB_URL='https://www.gstatic.com/firebasejs/'+FB_V+'/';
+const firebaseConfig={
+  apiKey:"AIzaSyBGBpp3EEYfoeyycuEKhgPVB4GsjuXQN40",
+  authDomain:"formules-golf.firebaseapp.com",
+  projectId:"formules-golf",
+  storageBucket:"formules-golf.firebasestorage.app",
+  messagingSenderId:"583142899488",
+  appId:"1:583142899488:web:033687be1e1b77f7c0a145"
+};
+function fbShow(k,t){
+  FB_ST.k=k;FB_ST.t=t;
+  const el=document.getElementById('fbst');
+  if(el){el.dataset.st=k;el.textContent=t;}
+}
+function fbNet(){
+  if(!FB.user)return;
+  if(navigator.onLine)fbShow('on','☁︎ connecté');else fbShow('off','☁︎ hors ligne');
+}
+try{
+  const [{initializeApp},A,F]=await Promise.all([
+    import(FB_URL+'firebase-app.js'),import(FB_URL+'firebase-auth.js'),import(FB_URL+'firebase-firestore.js')]);
+  const app=initializeApp(firebaseConfig);
+  FB.auth=A.initializeAuth(app,{persistence:A.indexedDBLocalPersistence});
+  FB.db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+  FB.A=A;FB.F=F;FB._loaded(true);
+  A.onAuthStateChanged(FB.auth,u=>{
+    FB.user=u||null;fbUser(u);
+    if(u)fbNet();
+    else if(navigator.onLine)A.signInAnonymously(FB.auth).catch(e=>{console.warn('Firebase : connexion anonyme impossible',e);fbShow('err','☁︎ erreur de connexion');});
+    else fbShow('off','☁︎ hors ligne');
+  });
+  addEventListener('online',()=>{if(FB.user)fbNet();else if(FB.auth)FB.A.signInAnonymously(FB.auth).catch(()=>{});});
+  addEventListener('offline',fbNet);
+}catch(e){
+  console.warn('Firebase : chargement impossible',e);FB._loaded(false);
+  fbShow(navigator.onLine?'err':'off',navigator.onLine?'☁︎ erreur de chargement':'☁︎ hors ligne');
+}
+</script>
 <script>
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});

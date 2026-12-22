@@ -1,0 +1,6 @@
+# Fichiers locaux de travail : ne jamais les envoyer sur GitHub
+CADRAGE_FORMATS_GOLF.md
+CLAUDE.md
+
+# Réglages locaux de Claude Code (lancement de l'app pour les tests)
+.claude/

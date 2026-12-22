@@ -1,0 +1,92 @@
+rules_version = '2';
+// Règles de sécurité Firestore — The Gentlemen's Golf Club (Formats de jeu)
+// Version du 22/12/2026 (étape 3 : joueurs partagés).
+// À copier dans la console Firebase : Firestore Database › Règles › Publier.
+//
+// Collections :
+//   players/{pid}  fiche du joueur (nom, sexe, départ, index). « admin » ne se pose que dans la console.
+//   photos/{pid}   vignette du joueur, visible seulement par les téléphones identifiés.
+//   secrets/{pid}  empreinte du code à 4 chiffres : illisible pour tout le monde.
+//   devices/{uid}  « ce téléphone est tel joueur » (+ son code), lisible seulement par ce téléphone.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function path(c, id) { return /databases/$(database)/documents/$(c)/$(id); }
+    function hashOf(pid, c) { return hashing.sha256(pid + ':' + c).toHexString().lower(); }
+
+    // Le téléphone est-il identifié comme un joueur, avec le bon code (état actuel) ?
+    function identified() {
+      return signedIn() && exists(path('devices', request.auth.uid))
+        && hashOf(get(path('devices', request.auth.uid)).data.pid, get(path('devices', request.auth.uid)).data.c)
+           == get(path('secrets', get(path('devices', request.auth.uid)).data.pid)).data.h;
+    }
+    function myPid() { return get(path('devices', request.auth.uid)).data.pid; }
+    function isMe(pid) { return identified() && myPid() == pid; }
+    function isAdmin() { return identified() && get(path('players', myPid())).data.get('admin', false) == true; }
+    // Même chose, après l'écriture en cours (identification ou création de sa fiche)
+    function willBeMe(pid) { return signedIn() && getAfter(path('devices', request.auth.uid)).data.pid == pid; }
+
+    function validPlayer() {
+      let d = request.resource.data;
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.keys().hasOnly(['name', 'sex', 'tee', 'hi', 'claimed', 'admin', 'updated', 'by'])
+        && d.get('claimed', false) is bool;
+    }
+    function sameAdmin() { return request.resource.data.get('admin', false) == resource.data.get('admin', false); }
+    function sameClaimed() { return request.resource.data.get('claimed', false) == resource.data.get('claimed', false); }
+
+    match /players/{pid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validPlayer() && request.resource.data.get('admin', false) == false && (
+        // l'administrateur crée une fiche libre pour quelqu'un d'autre
+        (isAdmin() && request.resource.data.get('claimed', false) == false)
+        // un joueur crée sa propre fiche, en même temps que son code
+        || (request.resource.data.claimed == true && willBeMe(pid) && existsAfter(path('secrets', pid)))
+      );
+      allow update: if signedIn() && validPlayer() && sameAdmin() && (
+        isAdmin()
+        || (isMe(pid) && sameClaimed())
+        // première identification sur une fiche libre : seule la mention « prise » change
+        || (resource.data.get('claimed', false) == false && request.resource.data.claimed == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed'])
+            && willBeMe(pid) && existsAfter(path('secrets', pid)))
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /photos/{pid} {
+      allow read: if identified();
+      allow create, update: if (isMe(pid) || isAdmin())
+        && request.resource.data.keys().hasOnly(['ph']) && request.resource.data.ph is string
+        && request.resource.data.ph.size() < 120000;
+      allow delete: if isMe(pid) || isAdmin();
+    }
+
+    match /secrets/{pid} {
+      allow read: if false;
+      // code posé une seule fois, quand le joueur prend sa fiche (ou après une remise à zéro)
+      allow create: if signedIn() && willBeMe(pid) && existsAfter(path('players', pid))
+        && request.resource.data.keys().hasOnly(['h']) && request.resource.data.h is string
+        && request.resource.data.h.size() == 64;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /devices/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['pid', 'c'])
+        && request.resource.data.pid is string
+        && request.resource.data.c is string && request.resource.data.c.matches('[0-9]{4}')
+        && existsAfter(path('secrets', request.resource.data.pid))
+        && hashOf(request.resource.data.pid, request.resource.data.c)
+           == getAfter(path('secrets', request.resource.data.pid)).data.h;
+    }
+
+    // Tout le reste (parties, etc.) : fermé pour l'instant.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
