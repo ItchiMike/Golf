@@ -4,7 +4,7 @@
    copie en cache si le téléphone n'a pas de réseau sur le parcours.
    Outils Firebase (gstatic.com, version fixe) : gardés en cache dès le premier chargement,
    pour que l'app démarre aussi sans réseau. */
-const CACHE = 'gtc-2026-12-22';
+const CACHE = 'gtc-2026-12-22b';
 const FB_CACHE = 'gtc-firebase-13.5.1';
 const FB_PREFIX = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './apple-touch-icon.png'];
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin !== location.origin) return; /* polices Google, etc. : laissées au navigateur */
   e.respondWith(
-    fetch(req)
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) /* toujours vérifier s'il y a une nouvelle version */
       .then(res => {
         if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
