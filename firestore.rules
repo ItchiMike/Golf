@@ -1,6 +1,6 @@
 rules_version = '2';
 // Règles de sécurité Firestore — The Gentlemen's Golf Club (Formats de jeu)
-// Version du 22/12/2026 (étape 5b : scores saisis à plusieurs).
+// Version du 22/12/2026 (étape 6b : scores de compétition saisis à plusieurs, tour par tour).
 // À copier dans la console Firebase : Firestore Database › Règles › Publier.
 //
 // Collections :
@@ -99,9 +99,13 @@ service cloud.firestore {
       }
       allow read: if identified();
       allow create: if identified() && request.resource.data.org == myPid()
-        && request.resource.data.state == 'open' && request.resource.data.pl is map && request.resource.data.teams is list;
+        && request.resource.data.state == 'open' && request.resource.data.pl is map && request.resource.data.teams is list
+        && (request.resource.data.mode != 'comp' || isAdmin());
+      // une compétition partagée ne peut être créée ou modifiée en profondeur que par l'administrateur
       allow update: if identified() && request.resource.data.org == resource.data.org && (
-        isOrg() || isAdmin() || (resource.data.state == 'open' && onlyMySeat())
+        isAdmin()
+        || (isOrg() && request.resource.data.mode != 'comp' && resource.data.mode != 'comp')
+        || (resource.data.state == 'open' && onlyMySeat())
       );
       allow delete: if isOrg() || isAdmin();
 
@@ -109,11 +113,20 @@ service cloud.firestore {
       // l'organisateur et l'administrateur saisissent tout. Chaque valeur porte qui l'a saisie (by) et quand (at).
       match /cards/{cid} {
         function g() { return get(/databases/$(database)/documents/games/$(gid)).data; }
-        function cardTeam() { return cid.split('~').size() == 2 ? cid.split('~')[1] : g().pl[cid].t; }
+        // compétition : cid = « R<tour>~<joueur> » ; le flight d'un joueur au tour n est pl[joueur].r[n] (à défaut, son flight du tour 1)
+        function parts() { return cid.split('~'); }
+        function isRound() { return parts().size() == 2 && parts()[0].matches('R[0-3]'); }
+        function rnd() { return int(parts()[0].replace('R', '')); }
+        function teamIn(pid, n) {
+          let e = g().pl[pid];
+          return ('r' in e && e.r.size() > n && e.r[n] != '') ? e.r[n] : e.t;
+        }
+        function cardTeam() { return isRound() ? teamIn(parts()[1], rnd()) : (parts().size() == 2 ? parts()[1] : g().pl[cid].t); }
+        function myTeam() { return isRound() ? teamIn(myPid(), rnd()) : g().pl[myPid()].t; }
         function inGame() { return identified() && myPid() in g().pl; }
         function mayWrite() {
           return identified() && (g().org == myPid() || isAdmin()
-            || (g().state == 'open' && inGame() && (cid == '_chal' || cardTeam() == g().pl[myPid()].t)));
+            || (g().state == 'open' && inGame() && (cid == '_chal' || cardTeam() == myTeam())));
         }
         allow read: if identified();
         allow create, update: if mayWrite() && request.resource.data.keys().hasOnly(['s', 'st', 'r']);
