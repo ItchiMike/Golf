@@ -2388,7 +2388,12 @@ function handleStoreChange(el){
     if(S.mode!=='teams'&&t.players.length>=4){toast('Un flight compte 4 joueurs au maximum.');rPlayers();return true;}
     const nm=String(r.name||'').trim().toLowerCase();
     if(t.players.some(q=>String(q.name||'').trim().toLowerCase()===nm)){toast('« '+r.name+' » est déjà dans '+(S.mode==='flight'?'ce flight':'cette équipe')+'.');rPlayers();return true;}
-    t.players.push(mkPlayer(r.name,r.sex,r.tee,r.hi,r.ph));rPlayers();rDerived();return true;
+    const np=mkPlayer(r.name,r.sex,r.tee,r.hi,r.ph);
+    if(fbOn()){ /* liste partagée : le joueur est relié à sa fiche (il pourra saisir depuis son téléphone) */
+      if(AT().some(tt=>tt.players.some(q=>q.id===r.id||q.pid===r.id))){toast('« '+r.name+' » est déjà dans la partie.');rPlayers();return true;}
+      np.id=r.id;np.pid=r.id;
+    }
+    t.players.push(np);rPlayers();rDerived();save();return true;
   }
   if(el.dataset.rf){
     const row=el.closest('[data-r]'),r=row&&Store.players.find(x=>x.id===row.dataset.r);if(!r||!canEditP(r))return true;
