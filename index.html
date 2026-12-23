@@ -337,6 +337,9 @@ body.who-on{overflow:hidden}
 /* Parties partagées (étape 5a) */
 .gs-url{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
 .jt h3{margin:0 0 6px}.jt h3 small{color:var(--muted);font-weight:400}
+.seg{display:flex;gap:8px}
+.seg .btn{flex:1}
+.seg .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .gsl{display:flex;flex-direction:column;gap:8px;grid-column:1/-1}
 .gsl h3{margin:6px 0 0;font:600 15px/1.3 var(--f-body);color:var(--muted)}
 .home .gsl .hb.gsi,.hb.gsi{flex-direction:row;align-items:center;min-height:64px;gap:12px;padding:10px 14px}
@@ -770,7 +773,7 @@ function show(n){
   else if(n==='fiche')rREdit();
   else if(n==='import')rImp();
   else if(n==='terrain')rTer();
-  else if(n==='parties')rGames();
+  else if(n==='parties')buildGames();
   else if(n==='regles')rRules();
   else if(n==='w5')rPlayers();
   else if(n==='w3')rChal();
@@ -1529,8 +1532,8 @@ function gsFromComp(){
     cur:{title:(S.cur&&S.cur.title)||'',date:(S.cur&&S.cur.date)||todayStr(),comment:(S.cur&&S.cur.comment)||''},
     teams:rounds[0].teams,rounds,pl};
 }
-function gsApplyComp(d){
-  const old=S.mode==='comp'&&S.comp&&Array.isArray(S.comp.rounds)?(syncRound(),S.comp):null;
+/* tours d'une compétition reçue de la base, joueurs placés dans leurs flights (old : scores locaux à garder) */
+function compRoundsFrom(d,old){
   const R=Array.isArray(d.rounds)&&d.rounds.length?d.rounds:[{course:d.course,loop:d.loop,date:'',chal:d.chal,teams:d.teams||[]}];
   const rounds=R.map((r,i)=>{const o=old&&old.rounds[i];const c=CRS[r.course]?r.course:'en';
     return{course:c,loop:hasLoops(c)?(r.loop||'18'):'18',date:r.date||'',teams:(r.teams||[]).map(t=>({id:t.id,name:t.name,players:[]})),
@@ -1547,6 +1550,11 @@ function gsApplyComp(d){
       t.players.push(p);
     });
   });
+  return rounds;
+}
+function gsApplyComp(d){
+  const old=S.mode==='comp'&&S.comp&&Array.isArray(S.comp.rounds)?(syncRound(),S.comp):null;
+  const rounds=compRoundsFrom(d,old);
   const cur=old?Math.min(Math.max(0,+old.cur||0),rounds.length-1):0;
   S.comp={n:rounds.length,cur,rounds};
   Object.keys(d.holes||{}).forEach(c=>{if(CRS[c])S.holes[c]=jc(d.holes[c]);});
@@ -1762,10 +1770,10 @@ function gsReadCard(c,tid,rid,D){
   Object.keys(c.st||{}).forEach(hk=>{const e=c.st[hk],i=hk.indexOf('_');if(e&&e.v!=null&&e.v!==''&&i>0)D.st[tid+':'+rid+':'+hk.slice(0,i)+':'+hk.slice(i+1)]=String(e.v);});
 }
 const chalOf=e=>{const o={};if(e&&e.w)o.w=e.w;if(e&&e.d)o.d=e.d;return o;};
-function gsDerive(){
-  const D={s:{},st:{},r:{},auth:{}},pl=(SRV&&SRV.pl)||{};
-  Object.keys(GCARDS).forEach(cid=>{
-    const c=GCARDS[cid]||{};
+function gsDerive(cards,plIn){
+  cards=cards||GCARDS;const D={s:{},st:{},r:{},auth:{}},pl=plIn||(SRV&&SRV.pl)||{};
+  Object.keys(cards).forEach(cid=>{
+    const c=cards[cid]||{};
     if(cid==='_chal'){Object.keys(c.r||{}).forEach(k=>{const o=chalOf(c.r[k]);if(Object.keys(o).length){D.r[k]=o;D.auth['r:'+k]={by:c.r[k].by,at:c.r[k].at};}});return;}
     const parts=cid.split('~'),rid=parts.length===2?parts[0]:cid,tid=parts.length===2?parts[1]:(pl[cid]&&pl[cid].t);
     if(!tid)return;gsReadCard(c,tid,rid,D);
@@ -1773,11 +1781,11 @@ function gsDerive(){
   return D;
 }
 /* compétition : cartes « R<tour>~<joueur> », défis « R<tour>:<défi> » ; le flight vient de la composition du tour sur ce téléphone */
-function compTeamMaps(){syncRound();return S.comp.rounds.slice(0,S.comp.n).map(r=>{const m={};(r.teams||[]).forEach(t=>t.players.forEach(p=>{m[p.id]=t.id;}));return m;});}
-function gsDeriveComp(){
-  const M=compTeamMaps(),D=M.map(()=>({s:{},st:{},r:{},auth:{}}));
-  Object.keys(GCARDS).forEach(cid=>{
-    const c=GCARDS[cid]||{};
+function compTeamMaps(rounds){if(!rounds){syncRound();rounds=S.comp.rounds.slice(0,S.comp.n);}return rounds.map(r=>{const m={};(r.teams||[]).forEach(t=>t.players.forEach(p=>{m[p.id]=t.id;}));return m;});}
+function gsDeriveComp(cards,rounds){
+  cards=cards||GCARDS;const M=compTeamMaps(rounds),D=M.map(()=>({s:{},st:{},r:{},auth:{}}));
+  Object.keys(cards).forEach(cid=>{
+    const c=cards[cid]||{};
     if(cid==='_chal'){Object.keys(c.r||{}).forEach(k=>{const m=/^R(\d):(.+)$/.exec(k);if(!m||!D[+m[1]])return;const o=chalOf(c.r[k]);if(Object.keys(o).length){D[+m[1]].r[m[2]]=o;D[+m[1]].auth['r:'+m[2]]={by:c.r[k].by,at:c.r[k].at};}});return;}
     const m=/^R(\d)~(.+)$/.exec(cid);if(!m||!D[+m[1]])return;
     const tid=M[+m[1]][m[2]];if(tid)gsReadCard(c,tid,m[2],D[+m[1]]);
@@ -1901,7 +1909,7 @@ function gsEndDlg(kind){
 }
 function gsSetState(st){
   if(!gsOn()||!gsOrg())return;
-  const now=new Date().toISOString(),up={state:st,updated:now};if(st==='done')up.ended=now;
+  const now=new Date().toISOString(),up={state:st,updated:now};if(st==='done'){up.ended=now;/* joueurs de la base + ceux ajoutés ici et pas encore envoyés */const loc=gsFromS();Object.assign(up,gsVis({org:S.shared.org,pl:Object.assign({},SRV&&SRV.pl,loc.pl)}));}
   FB.F.updateDoc(gsRef(S.shared.gid),up).then(()=>toast(st==='done'?'Partie terminée.':'Partie rouverte : la saisie est de nouveau possible.'),e=>fbErr(e,st==='done'?'Terminer la partie':'Rouvrir la partie'));
 }
 async function gsDelete(){
@@ -1921,6 +1929,93 @@ function gsEndHtml(){
   if(done)h+='<p class="why" style="margin:0">'+(SRV&&SRV.state==='done'?'Partie terminée':'Partie terminée (aucune activité depuis 3 jours)')+' : lecture seule.'+(org?'':' Seul l’organisateur peut la rouvrir.')+'</p>';
   if(org&&SRV)h+='<div class="row">'+(done?'<button class="btn pri" data-act="gs-reopen">Rouvrir la partie</button>':'<button class="btn pri" data-act="gs-end">Terminer la partie</button>')+'<button class="btn x" data-act="gs-del">Supprimer la partie partagée</button></div>';
   return h;
+}
+/* ===== Étape 7a (23/12/2026) : parties terminées de la base, catégorie « Parties partagées » =====
+   pub : visible par tous ; sinon seulement par les joueurs listés dans who (et l'administrateur).
+   Une partie terminée à un seul joueur n'est visible que par lui. */
+function gsVis(d){
+  const pl=d.pl||{},ids=Object.keys(pl),who=[...new Set(ids.map(id=>pl[id].pid).filter(Boolean).concat(d.org?[d.org]:[]))];
+  return{pub:ids.length>1,who};
+}
+const gsSharedOn=()=>fbOn()&&!!ME&&!!FB.user;
+let GDSUB=[],GDONE={},GD_ERR=0;
+function gsDoneSub(){
+  if(GDSUB.length||!gsSharedOn()||Date.now()-GD_ERR<30000)return;
+  const col=FB.F.collection(FB.db,'games'),Q=FB.F.query,W=FB.F.where;
+  const qs=isAdmin()?[Q(col,W('state','==','done'))]:[Q(col,W('state','==','done'),W('pub','==',true)),Q(col,W('who','array-contains',ME.pid))];
+  GDSUB=qs.map((q,i)=>FB.F.onSnapshot(q,snap=>{
+    Object.keys(GDONE).forEach(k=>{if(GDONE[k]._q===i)delete GDONE[k];});
+    snap.docs.forEach(x=>{const d=x.data();if(d.state==='done')GDONE[x.id]=Object.assign({gid:x.id,_q:i},d);});
+    if(SCR==='parties'&&PG_TAB==='shared'&&!insideActive('gsh-list'))rSharedGames();
+  },e=>{console.warn('Firebase parties terminées',e);GDSUB.forEach(f=>f());GDSUB=[];GD_ERR=Date.now();}));
+}
+function gsDoneUnsub(){GDSUB.forEach(f=>f());GDSUB=[];GDONE={};}
+function gsSharedList(){
+  gsDoneSub();gsListSub();
+  const L=Object.values(GDONE);
+  /* parties en cours sans activité depuis 3 jours : considérées comme terminées */
+  GLIST.filter(d=>gsStale(d)&&!GDONE[d.gid]).forEach(d=>{const v=gsVis(d);if(v.pub||isAdmin()||v.who.includes(ME.pid))L.push(d);});
+  return L.sort((a,b)=>String((b.cur&&b.cur.date)||'').localeCompare(String((a.cur&&a.cur.date)||''))||String(b.updated||'').localeCompare(String(a.updated||'')));
+}
+let GSHX={};
+function rSharedGames(){
+  const el=$('gsh-list');if(!el)return;
+  if(!gsSharedOn()){el.innerHTML='<p class="ok" style="margin:0">Identifie-toi (écran « Qui es-tu ? ») pour voir les parties partagées.</p>';return;}
+  const L=gsSharedList();
+  if(!L.length){el.innerHTML='<p class="ok" style="margin:0">Aucune partie partagée terminée pour le moment.</p>';return;}
+  el.innerHTML=L.map(d=>{
+    const id=esc(d.gid),open=!!GSHX[d.gid],pl=d.pl||{},n=Object.keys(pl).length,nR=d.mode==='comp'&&Array.isArray(d.rounds)?d.rounds.length:0;
+    const cs=nR?[...new Set(d.rounds.map(r=>(CRS[r.course]||{}).n).filter(Boolean))].join(' · '):((CRS[d.course]||{}).n||'');
+    const hdr='<button class="g-sum" data-act="gsh-tog" aria-expanded="'+open+'"><span class="g-d">'+esc(fmtDate((d.cur&&d.cur.date)||String(d.created||'').slice(0,10)))+'</span><span class="g-n'+(d.cur&&d.cur.title?'':' none')+'">'+(d.cur&&d.cur.title?esc(d.cur.title):'Sans titre')+'</span><span class="g-k">'+esc(cs||'Parcours inconnu')+'</span><span class="g-c2" aria-hidden="true">›</span></button>';
+    if(!open)return'<article class="game" data-gsh="'+id+'">'+hdr+'</article>';
+    const org=ME&&(d.org===ME.pid||isAdmin()),names=Object.keys(pl).sort((a,b)=>(pl[a].o||0)-(pl[b].o||0)).map(k=>pl[k].n);
+    return'<article class="game" data-gsh="'+id+'">'+hdr+'<div class="ok">'+(nR?'Compétition '+nR+' tour'+(nR>1?'s':''):d.mode==='teams'?'Équipes':'Flight')+' · '+esc((FM[d.format]||{}).n||'')+' · organisée par '+esc(gsName(d.org)||'?')+'</div>'+
+     '<div class="ok">'+n+' joueur'+(n>1?'s':'')+' : '+names.map(esc).join(', ')+(d.pub===false?' · visible seulement par '+(n===1?'ce joueur':'ses joueurs'):'')+'</div>'+
+     (d.cur&&d.cur.comment?'<p class="g-c">'+esc(d.cur.comment)+'</p>':'')+
+     '<div class="row"><button class="btn pri" data-act="gsh-open">Ouvrir</button>'+(org?'<button class="btn" data-act="gsh-reopen">Rouvrir</button>'+(GSHX[d.gid]==='del'?'<button class="btn x" data-act="gsh-delc">Confirmer la suppression</button><button class="btn" data-act="gsh-cancel">Annuler</button>':'<button class="btn x" data-act="gsh-del">Supprimer</button>'):'')+'</div></article>';
+  }).join('');
+}
+/* partie de la base → format d'une partie sauvegardée, pour la consulter */
+function gsToSaved(gid,d,cards){
+  const g={id:'sh:'+gid,date:(d.cur&&d.cur.date)||String(d.created||'').slice(0,10),title:(d.cur&&d.cur.title)||'',comment:(d.cur&&d.cur.comment)||'',
+    mode:d.mode==='comp'?'comp':d.mode==='teams'?'teams':'flight',course:d.course,loop:d.loop,strokes:d.strokes!==false,format:d.format,cfg:jc(d.cfg||{}),chal:jc(d.chal||{})};
+  if(g.mode==='comp'){
+    const rounds=compRoundsFrom(d,null),D=gsDeriveComp(cards,rounds);
+    D.forEach((x,i)=>{rounds[i].scores=x.s;rounds[i].stats=x.st;rounds[i].chalRes=x.r;});
+    g.comp={n:rounds.length,cur:0,rounds};g.teams=jc(rounds[0].teams);g.scores=jc(rounds[0].scores);g.stats=jc(rounds[0].stats);g.chal=jc(rounds[0].chal);g.chalRes=jc(rounds[0].chalRes);g.course=rounds[0].course;g.loop=rounds[0].loop;
+  }else{
+    const teams=(d.teams||[]).map(t=>({id:t.id,name:t.name,players:gsPlayersOf(d,t.id)}));
+    if(g.mode==='flight')g.flight=teams[0]||{id:uid(),name:'Flight',players:[]};else g.teams=teams;
+    const D=gsDerive(cards,d.pl||{});g.scores=D.s;g.stats=D.st;g.chalRes=D.r;
+  }
+  return g;
+}
+async function gsOpenShared(gid){
+  try{
+    const ref=gsRef(gid),snap=await FB.F.getDoc(ref);if(!snap.exists()){toast('Cette partie n’existe plus.');return;}
+    const d=snap.data(),cs=await FB.F.getDocs(FB.F.collection(FB.db,'games',gid,'cards')),cards={};cs.docs.forEach(x=>{cards[x.id]=x.data();});
+    Object.keys(d.holes||{}).forEach(c=>{if(CRS[c]&&!S.holes[c])S.holes[c]=jc(d.holes[c]);});
+    openSavedView(gsToSaved(gid,d,cards),'shared');
+  }catch(e){fbErr(e,'Ouverture de la partie');}
+}
+async function gsDeleteGid(gid){
+  try{
+    const cs=await FB.F.getDocs(FB.F.collection(FB.db,'games',gid,'cards'));
+    const b=FB.F.writeBatch(FB.db);cs.docs.forEach(x=>b.delete(x.ref));b.delete(gsRef(gid));
+    if(S.shared&&S.shared.gid===gid){gsUnsub();S.shared=null;save();buildEnd();rScrBar();applyRO();}
+    delete GDONE[gid];await b.commit();toast('Partie partagée supprimée de la base.');rSharedGames();
+  }catch(e){fbErr(e,'Suppression de la partie');}
+}
+function gsSharedAct(act,b){
+  if(act==='pg-tab'){PG_TAB=b.dataset.v==='shared'?'shared':'local';buildGames();return true;}
+  const el=b.closest('[data-gsh]');if(!el)return false;const gid=el.dataset.gsh;
+  if(act==='gsh-tog'){GSHX[gid]=GSHX[gid]?0:1;rSharedGames();return true;}
+  if(act==='gsh-open'){gsOpenShared(gid);return true;}
+  if(act==='gsh-reopen'){FB.F.updateDoc(gsRef(gid),{state:'open',updated:new Date().toISOString()}).then(()=>{delete GDONE[gid];rSharedGames();toast('Partie rouverte : elle est de nouveau dans « Parties partagées en cours » sur l’accueil.');},e=>fbErr(e,'Rouvrir la partie'));return true;}
+  if(act==='gsh-del'){GSHX[gid]='del';rSharedGames();return true;}
+  if(act==='gsh-cancel'){GSHX[gid]=1;rSharedGames();return true;}
+  if(act==='gsh-delc'){gsDeleteGid(gid);return true;}
+  return false;
 }
 const sortedPlayers=()=>Store.players.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr'));
 function focusNewName(){setTimeout(()=>{const l=[...document.querySelectorAll('input[data-f="name"]')].filter(i=>i.value==='Nouveau joueur').pop();if(l){try{l.scrollIntoView({block:'center'});l.focus();l.select();}catch(x){}}},30);}
@@ -1979,9 +2074,26 @@ function rREdit(n){
 const todayStr=()=>new Date().toLocaleDateString('sv-SE');
 function fmtStamp(t){try{return new Date(t).toLocaleString('fr-BE',{dateStyle:'long',timeStyle:'short'});}catch(e){return t;}}
 function fmtDate(d){try{const x=new Date(d+'T12:00:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});return x.charAt(0).toUpperCase()+x.slice(1);}catch(e){return d;}}
+/* consulter une partie (sauvegardée sur ce téléphone, ou partagée et terminée) sans remplacer la partie en cours */
+function openSavedView(g,from){
+    if(!VIEW){save();VIEW_PREV=JSON.stringify(S);VIEW_PREV_DIRTY=isDirty();if(S.shared&&typeof gsUnsub==='function'){gsUnsub();}S.shared=null;}
+    VIEW={id:g.id,date:g.date,title:g.title||''};
+    S.mode=['teams','comp'].includes(g.mode)?g.mode:'flight';S.course=CRS[g.course]?g.course:'en';S.loop=hasLoops(S.course)?g.loop:'18';S.strokes=!!g.strokes;S.format=FM[g.format]?g.format:'stableford';
+    S.cfg=Object.assign(DEF_CFG(),clone(g.cfg||{}));
+    if(g.flight)S.flight=clone(g.flight);if(g.teams)S.teams=clone(g.teams);
+    S.scores=clone(g.scores||{});S.stats=clone(g.stats||{});
+    S.chal=Object.assign({ntp:[],ld:[],n2:[]},clone(g.chal||{}));S.chalRes=clone(g.chalRes||{});
+    if(S.mode==='comp'){S.comp=g.comp?clone(g.comp):null;ensureComp();}
+    rMode();rChal();rCourse();rPlayers();rRoster();rFormat();rDerived();CUR_GID=g.id;SAVED_SIG=sigNow();{const d=$('g-date'),t=$('g-title'),c=$('g-comment');if(d)d.value=g.date||todayStr();if(t)t.value=g.title||'';if(c)c.value=g.comment||'';}rView();
+    navReset(['accueil','parties','partie']);toast((from==='shared'?'Partie partagée du ':'Partie du ')+fmtDate(g.date)+' ouverte (lecture seule).');}
+let PG_TAB='local';
 function buildGames(){
-  $('s-games').innerHTML='<h2>Parties sauvegardées</h2><p class="sub store-note" style="margin:0">'+esc(storeNote())+'</p><div class="row"><button class="btn pri" data-act="imp-new">Importer une carte (montre, papier)</button></div><div id="games-list"></div>';
-  rGames();
+  const sh=typeof gsSharedOn==='function'&&gsSharedOn();
+  if(!sh)PG_TAB='local';
+  $('s-games').innerHTML='<h2>Parties</h2>'+(sh?'<div class="seg" role="tablist"><button class="btn" role="tab" data-act="pg-tab" data-v="local" aria-pressed="'+(PG_TAB==='local')+'">Sur ce téléphone</button><button class="btn" role="tab" data-act="pg-tab" data-v="shared" aria-pressed="'+(PG_TAB==='shared')+'">Parties partagées</button></div>':'')+
+   (PG_TAB==='shared'?'<p class="sub" style="margin:0">Parties terminées enregistrées dans la base : visibles par tous les joueurs, sauf les parties à un seul joueur (visibles seulement par lui). Consultation en lecture seule.</p><div id="gsh-list"></div>'
+   :'<p class="sub store-note" style="margin:0">'+esc(storeNote())+'</p><div class="row"><button class="btn pri" data-act="imp-new">Importer une carte (montre, papier)</button></div><div id="games-list"></div>');
+  if(PG_TAB==='shared')rSharedGames();else rGames();
 }
 function buildEnd(){
   $('s-end').innerHTML='<h2>Sauvegarder et partager</h2>'+
@@ -2059,6 +2171,7 @@ function exitView(){
   if(VIEW_PREV){try{const o=JSON.parse(VIEW_PREV);S=o;S.cfg=Object.assign(DEF_CFG(),o.cfg||{});if(!S.cur)S.cur={};}catch(e){}}
   VIEW_PREV=null;VIEW_PREV_DIRTY=false;CUR_GID=S.cur.gid||null;SAVED_SIG=S.cur.sig||null;
   rView();rMode();rCourse();rChal();rPlayers();rRoster();rFormat();buildEnd();rDerived();
+  if(S.shared&&typeof gsSub==='function')gsSub(); /* reprendre la synchronisation de la partie partagée */
 }
 function doResume(){
   closeDlg();
@@ -2277,6 +2390,7 @@ function terAct(act,b){
 function handleStoreAct(act,b){
   if(['ter-m','ter-p','ter-par','ter-x','ter-clr','ter-put','ter-fw','p-setup','wtab','sc-clear','sc-clearc'].includes(act)&&gsDone()){toast('Partie terminée : lecture seule.');return true;}
   if(act==='gs-join'){jOpen(b.dataset.v);return true;}
+  if(/^(pg-tab|gsh-)/.test(act)&&gsSharedAct(act,b))return true;
   if(act==='gs-end'){gsEndDlg('end');return true;}
   if(act==='gs-endc'){closeDlg();gsSetState('done');return true;}
   if(act==='gs-reopen'){gsSetState('open');return true;}
@@ -2352,18 +2466,7 @@ function handleStoreAct(act,b){
     const sg=sigNow();Store.put('games',doc).then(ok=>{if(ok){SAVED_SIG=sg;CUR_GID=doc.id;S.cur.gid=doc.id;S.cur.sig=sg;save();toast(upd?'Partie du '+fmtDate(doc.date)+' mise à jour (la sauvegarde précédente est remplacée).':'Partie du '+fmtDate(doc.date)+' sauvegardée. Retrouvez-la dans « Parties sauvegardées ».');}});return true;
   }
   if(!gEl)return false;
-  if(act==='g-open'&&g){
-    if(!VIEW){save();VIEW_PREV=JSON.stringify(S);VIEW_PREV_DIRTY=isDirty();}
-    VIEW={id:g.id,date:g.date,title:g.title||''};
-    S.mode=['teams','comp'].includes(g.mode)?g.mode:'flight';S.course=CRS[g.course]?g.course:'en';S.loop=hasLoops(S.course)?g.loop:'18';S.strokes=!!g.strokes;S.format=FM[g.format]?g.format:'stableford';
-    S.cfg=Object.assign(DEF_CFG(),clone(g.cfg||{}));
-    if(g.flight)S.flight=clone(g.flight);if(g.teams)S.teams=clone(g.teams);
-    S.scores=clone(g.scores||{});S.stats=clone(g.stats||{});
-    S.chal=Object.assign({ntp:[],ld:[],n2:[]},clone(g.chal||{}));S.chalRes=clone(g.chalRes||{});
-    if(S.mode==='comp'){S.comp=g.comp?clone(g.comp):null;ensureComp();}
-    rMode();rChal();rCourse();rPlayers();rRoster();rFormat();rDerived();CUR_GID=g.id;SAVED_SIG=sigNow();{const d=$('g-date'),t=$('g-title'),c=$('g-comment');if(d)d.value=g.date||todayStr();if(t)t.value=g.title||'';if(c)c.value=g.comment||'';}rView();
-    navReset(['accueil','parties','partie']);toast('Partie du '+fmtDate(g.date)+' ouverte.');return true;
-  }
+  if(act==='g-open'&&g){openSavedView(g);return true;}
   if(act==='g-share'&&g){openShare(modelOf(g));return true;}
   if(act==='g-tog'){GX[gid]=!GX[gid];if(!GX[gid]){delete gEdit[gid];delete gConf[gid];}rGames();return true;}
   if(act==='g-edit'){gEdit[gid]=true;rGames();const t=$('gc-'+gid);if(t)t.focus();return true;}
