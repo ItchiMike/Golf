@@ -71,6 +71,11 @@ h4{font-size:14px}
 section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.fus{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.fus label{display:flex;flex-direction:column;gap:4px}
+.fus-c{padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.fus-c.keep{border-color:var(--acc,#4a6b34);border-width:2px}
+.fus-c small{display:block;opacity:.8}
 .imp-l{display:flex;flex-direction:column;gap:6px}
 .imp-r{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .imp-r.off{opacity:.55;cursor:default}
@@ -1345,7 +1350,7 @@ function fbStart(){
   fbPhotos();rWho();gsResume();
 }
 async function fbRestoreMe(){ /* même téléphone, mais mémoire de l'app effacée : retrouver qui il est */
-  try{const d=await FB.F.getDoc(fbDoc('devices',FB.user.uid));if(d.exists()&&!ME){const x=d.data();setMe({pid:x.pid,c:x.c,uid:FB.user.uid});fbPhotos();fbMerge();rWho();gsResume();}}catch(e){}
+  try{const d=await FB.F.getDoc(fbDoc('devices',FB.user.uid));if(d.exists()&&!ME){const x=d.data();if(Store.status==='ok'&&!PL_RAW.some(p=>p.id===x.pid))return;setMe({pid:x.pid,c:x.c,uid:FB.user.uid});fbPhotos();fbMerge();rWho();gsResume();}}catch(e){}
 }
 function fbPhotos(){
   if(FB_SUB.ph||!ME||!FB.user)return;
@@ -1355,7 +1360,9 @@ function fbPhotos(){
 function fbStopPhotos(){if(FB_SUB.ph){FB_SUB.ph();FB_SUB.ph=null;}PHOTOS={};}
 function fbCheckMe(){ /* fiche retirée ou code remis à zéro par l'administrateur */
   if(!ME)return;const p=PL_RAW.find(x=>x.id===ME.pid);
-  if(!p||p.claimed!==true){setMe(null);fbStopPhotos();WHO={v:'list',pid:null,err:'',busy:false,msg:'Ta fiche a été remise à zéro (ou retirée) par l’administrateur : choisis ton nom et un nouveau code.'};}
+  if(!p||p.claimed!==true){
+    if(FB.user)FB.F.deleteDoc(fbDoc('devices',FB.user.uid)).catch(()=>{}); /* sinon fbRestoreMe remettrait la fiche disparue */
+    setMe(null);fbStopPhotos();WHO={v:'list',pid:null,err:'',busy:false,msg:p?'Ta fiche a été remise à zéro par l’administrateur : choisis ton nom et un nouveau code.':'Ta fiche a été retirée ou fusionnée avec une autre par l’administrateur : choisis ton nom dans la liste.'};}
 }
 function fbPutPlayer(doc){
   const id=doc.id,old=PL_RAW.find(x=>x.id===id);
@@ -1421,7 +1428,7 @@ function meLine(){
 }
 function adminTools(){
   if(!fbOn()||!isAdmin())return'';const n=fbToImport().length;
-  return n?'<div class="row"><button class="btn" data-act="fb-import">Envoyer mes '+n+' joueur'+(n>1?'s':'')+' du téléphone dans la liste partagée</button></div>':'';
+  return(n?'<div class="row"><button class="btn" data-act="fb-import">Envoyer mes '+n+' joueur'+(n>1?'s':'')+' du téléphone dans la liste partagée</button></div>':'')+fusHtml();
 }
 /* ---- écran « Qui es-tu ? » (obligatoire tant que le téléphone n'est pas reconnu) ---- */
 const needWho=()=>fbOn()&&!ME;
@@ -2135,6 +2142,103 @@ function impAct(act){
   if(act==='imp7-send'){impSend();return true;}
   return true;
 }
+/* ===== Étape 7c (24/12/2026) : « Fusionner joueurs » (administrateur) =====
+   Deux fiches de la même personne : on garde la plus récente (inversable), une photo ou un index vide est complété par l'autre ;
+   toutes les parties terminées sont rattachées à la fiche gardée ; refusé si la fiche à supprimer est dans une partie en cours. */
+let XFUS=null;
+const fusDate=id=>{const t=parseInt(String(id||'').slice(1,9),36);return t>1.5e12&&t<4e12?t:0;};
+const fusName=id=>{const p=PL_RAW.find(x=>x.id===id);return p?p.name:'?';};
+const fusIn=(d,id)=>!!d&&(d.org===id||Object.keys(d.pl||{}).some(k=>k===id||(d.pl[k]&&d.pl[k].pid===id)));
+async function fusScan(){
+  const{keep,drop}=XFUS;XFUS.scan=null;rRoster();
+  try{
+    const col=FB.F.collection(FB.db,'games'),Q=FB.F.query,W=FB.F.where;
+    const[dn,op]=await Promise.all([FB.F.getDocsFromServer(Q(col,W('state','==','done'))),FB.F.getDocsFromServer(Q(col,W('state','==','open')))]);
+    const t=d=>(d.cur&&d.cur.title)||'Sans titre',sc={done:[],open:[],both:[]};
+    dn.docs.forEach(x=>{const d=x.data();if(!fusIn(d,drop))return;if(fusIn(Object.assign({},d,{org:null}),keep)&&fusIn(Object.assign({},d,{org:null}),drop))sc.both.push(t(d));else sc.done.push(x.id);});
+    op.docs.forEach(x=>{const d=x.data();if(fusIn(d,drop))sc.open.push(t(d));});
+    if(XFUS&&XFUS.keep===keep&&XFUS.drop===drop){XFUS.scan=sc;rRoster();}
+  }catch(e){if(XFUS){XFUS.scan={err:1};rRoster();}fbErr(e,'Recherche des parties');}
+}
+/* une partie : la fiche drop devient keep partout (joueurs, organisateur, cartes, « saisi par », défis) */
+async function fusGame(gid,keep,drop){
+  const ref=gsRef(gid),d=(await FB.F.getDoc(ref)).data();if(!d)return;
+  const kn=fusName(keep),pl={};
+  Object.keys(d.pl||{}).forEach(k=>{const e=Object.assign({},d.pl[k]),mine=k===drop||e.pid===drop;if(e.pid===drop)e.pid=keep;if(mine)e.n=kn;pl[k===drop?keep:k]=e;});
+  const up=Object.assign({},d,{pl,org:d.org===drop?keep:d.org,updated:new Date().toISOString()});
+  if(Array.isArray(d.who))up.who=[...new Set(d.who.map(x=>x===drop?keep:x))];
+  const cs=await FB.F.getDocs(FB.F.collection(FB.db,'games',gid,'cards')),b=FB.F.writeBatch(FB.db);
+  const fix=o=>{const r={};Object.keys(o||{}).forEach(k=>{const v=Object.assign({},o[k]);if(v.by===drop)v.by=keep;if(v.w===drop)v.w=keep;r[k]=v;});return r;};
+  cs.docs.forEach(x=>{
+    const c=x.data(),m=/^(R\d~)?(.+)$/.exec(x.id),nid=m[2]===drop?(m[1]||'')+keep:x.id,nc={};
+    ['s','st','r'].forEach(f=>{if(c[f])nc[f]=fix(c[f]);});
+    if(nid!==x.id||JSON.stringify(nc)!==JSON.stringify(c)){b.set(FB.F.doc(FB.db,'games',gid,'cards',nid),nc);if(nid!==x.id)b.delete(x.ref);}
+  });
+  await FB.F.setDoc(ref,up);await b.commit();
+}
+async function fusGo(){
+  if(!isAdmin()||!XFUS||!XFUS.scan||XFUS.busy)return;
+  const{keep,drop,scan}=XFUS;if(scan.open.length||scan.both.length||scan.err)return;
+  const K=PL_RAW.find(x=>x.id===keep),D=PL_RAW.find(x=>x.id===drop);if(!K||!D||D.admin===true)return;
+  XFUS.busy=true;rRoster();
+  try{
+    for(const gid of scan.done)await fusGame(gid,keep,drop);
+    const jobs=[];
+    if(!String(K.hi||'').trim()&&String(D.hi||'').trim())jobs.push(FB.F.setDoc(fbDoc('players',keep),{hi:String(D.hi),updated:new Date().toISOString(),by:FB.user.uid},{merge:true}));
+    if(!PHOTOS[keep]&&PHOTOS[drop])jobs.push(FB.F.setDoc(fbDoc('photos',keep),{ph:PHOTOS[drop]}));
+    await Promise.all(jobs);
+    await Promise.all([FB.F.deleteDoc(fbDoc('photos',drop)),FB.F.deleteDoc(fbDoc('secrets',drop))]);
+    await FB.F.deleteDoc(fbDoc('players',drop));
+    const n=scan.done.length;XFUS=null;rRoster();
+    toast('Fiches fusionnées : '+n+' partie'+(n>1?'s':'')+' rattachée'+(n>1?'s':'')+' à « '+K.name+' ».');
+  }catch(e){if(XFUS)XFUS.busy=false;rRoster();fbErr(e,'Fusion');}
+}
+function fusCard(id,role){
+  const p=PL_RAW.find(x=>x.id===id)||{},t=fusDate(id);
+  return'<div class="fus-c'+(role==='keep'?' keep':'')+'"><b>'+(role==='keep'?'Fiche gardée':'Fiche supprimée')+' : '+esc(p.name||'?')+'</b><small>'+(t?'créée le '+esc(fmtDate(new Date(t).toLocaleDateString('sv-SE'))):'date de création inconnue')+' · '+(p.claimed===true?'avec code':'sans code')+(p.admin===true?' · administrateur':'')+'</small><small>'+esc(TEES[p.tee]||p.tee||'')+' · Index '+esc(p.hi||'—')+' · '+(PHOTOS[id]?'avec photo':'sans photo')+'</small></div>';
+}
+function fusHtml(){
+  if(!XFUS)return'<div class="row"><button class="btn" data-act="fus-open">Fusionner joueurs</button></div>';
+  const L=sortedPlayers(),opt=sel=>'<option value="">Choisir une fiche…</option>'+L.map(r=>'<option value="'+esc(r.id)+'"'+(r.id===sel?' selected':'')+'>'+esc(r.name)+'</option>').join('');
+  let h='<div class="fus"><h3 style="margin:0">Fusionner joueurs</h3>';
+  if(!XFUS.keep){
+    return h+'<p class="sub" style="margin:0">Choisis les deux fiches de la même personne. Toutes ses parties seront rattachées à une seule fiche.</p>'+
+     '<label>Fiche 1<select data-fus="a">'+opt(XFUS.a)+'</select></label><label>Fiche 2<select data-fus="b">'+opt(XFUS.b)+'</select></label>'+
+     '<div class="row"><button class="btn pri" data-act="fus-next">Continuer</button><button class="btn" data-act="fus-cancel">Annuler</button></div></div>';
+  }
+  const{keep,drop,scan,busy}=XFUS,K=PL_RAW.find(x=>x.id===keep)||{},D=PL_RAW.find(x=>x.id===drop)||{},adm=K.admin===true||D.admin===true;
+  const hi=String(K.hi||'').trim()||String(D.hi||'').trim(),ph=PHOTOS[keep]||PHOTOS[drop];
+  h+=fusCard(keep,'keep')+fusCard(drop,'drop')+
+   '<p class="ok" style="margin:0">Après la fusion : '+esc(K.name||'?')+' · '+esc(TEES[K.tee]||K.tee||'')+' · Index '+esc(hi||'—')+(!String(K.hi||'').trim()&&hi?' (repris de l’autre fiche)':'')+' · '+(ph?(PHOTOS[keep]?'avec photo':'photo reprise de l’autre fiche'):'sans photo')+'. '+(K.claimed===true?'Le code de la fiche gardée reste valable':'La fiche gardée n’a pas encore de code : le joueur en choisira un en la sélectionnant')+' ; un téléphone identifié avec la fiche supprimée reviendra sur « Qui es-tu ? ».</p>';
+  if(busy)h+='<p class="ok" style="margin:0">Fusion en cours…</p>';
+  else if(!scan)h+='<p class="ok" style="margin:0">Recherche des parties…</p>';
+  else if(scan.err)h+='<p class="who-err">Impossible de lire les parties. Vérifie le réseau et réessaie.</p>';
+  else if(scan.open.length)h+='<p class="who-err">Fusion impossible pour le moment : « '+esc(D.name||'?')+' » est inscrit dans une partie en cours ('+scan.open.map(esc).join(', ')+'). Termine-la d’abord.</p>';
+  else if(scan.both.length)h+='<p class="who-err">Fusion impossible : les deux fiches jouent dans la même partie ('+scan.both.map(esc).join(', ')+'). Retire d’abord l’une des deux places de '+(scan.both.length>1?'ces parties':'cette partie')+'.</p>';
+  else h+='<p class="ok" style="margin:0">'+scan.done.length+' partie'+(scan.done.length>1?'s':'')+' terminée'+(scan.done.length>1?'s':'')+(scan.done.length>1?' seront rattachées':' sera rattachée')+' à « '+esc(K.name||'?')+' ».</p>';
+  const ok=scan&&!scan.err&&!scan.open.length&&!scan.both.length&&!busy;
+  return h+'<div class="row"><button class="btn pri" data-act="fus-go"'+(ok?'':' disabled')+'>Fusionner</button>'+(adm?'':'<button class="btn" data-act="fus-swap"'+(busy?' disabled':'')+'>Inverser</button>')+'<button class="btn" data-act="fus-back"'+(busy?' disabled':'')+'>Retour</button></div>'+(adm?'<p class="sub" style="margin:0">La fiche administrateur est toujours gardée.</p>':'')+'</div>';
+}
+document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.fus&&XFUS)XFUS[el.dataset.fus]=el.value;});
+function fusAct(act){
+  if(!isAdmin())return true;
+  if(act==='fus-open'){XFUS={};rRoster();return true;}
+  if(act==='fus-cancel'){XFUS=null;rRoster();return true;}
+  if(act==='fus-back'){if(XFUS&&!XFUS.busy){XFUS={a:XFUS.a,b:XFUS.b};rRoster();}return true;}
+  if(act==='fus-next'){
+    const a=(document.querySelector('select[data-fus=a]')||{}).value,b=(document.querySelector('select[data-fus=b]')||{}).value;
+    XFUS.a=a;XFUS.b=b;
+    if(!a||!b){toast('Choisis deux fiches.');return true;}
+    if(a===b){toast('Choisis deux fiches différentes.');return true;}
+    const A=PL_RAW.find(x=>x.id===a),B=PL_RAW.find(x=>x.id===b);
+    if(A.admin===true&&B.admin===true){toast('Deux fiches administrateur ne peuvent pas être fusionnées.');return true;}
+    let keep=fusDate(b)>=fusDate(a)?b:a;
+    if(A.admin===true)keep=a;else if(B.admin===true)keep=b;
+    XFUS.keep=keep;XFUS.drop=keep===a?b:a;fusScan();return true;}
+  if(act==='fus-swap'){if(XFUS&&XFUS.keep&&!XFUS.busy){const k=XFUS.keep;XFUS.keep=XFUS.drop;XFUS.drop=k;fusScan();}return true;}
+  if(act==='fus-go'){fusGo();return true;}
+  return true;
+}
 const sortedPlayers=()=>Store.players.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr'));
 function focusNewName(){setTimeout(()=>{const l=[...document.querySelectorAll('input[data-f="name"]')].filter(i=>i.value==='Nouveau joueur').pop();if(l){try{l.scrollIntoView({block:'center'});l.focus();l.select();}catch(x){}}},30);}
 let PH_T=null;
@@ -2511,6 +2615,7 @@ function handleStoreAct(act,b){
   if(act==='gs-join'){jOpen(b.dataset.v);return true;}
   if(/^(pg-tab|gsh-)/.test(act)&&gsSharedAct(act,b))return true;
   if(/^imp7-/.test(act))return impAct(act);
+  if(/^fus-/.test(act))return fusAct(act);
   if(act==='gs-end'){gsEndDlg('end');return true;}
   if(act==='gs-endc'){closeDlg();gsSetState('done');return true;}
   if(act==='gs-reopen'){gsSetState('open');return true;}

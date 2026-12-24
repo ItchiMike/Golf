@@ -1,6 +1,6 @@
 rules_version = '2';
 // Règles de sécurité Firestore — The Gentlemen's Golf Club (Formats de jeu)
-// Version du 24/12/2026 (étape 7b : l'administrateur envoie d'anciennes parties, déjà terminées).
+// Version du 24/12/2026 (étape 7c : l'administrateur fusionne deux fiches d'un même joueur).
 // À copier dans la console Firebase : Firestore Database › Règles › Publier.
 //
 // Collections :
@@ -107,7 +107,8 @@ service cloud.firestore {
         && request.resource.data.pl is map && request.resource.data.teams is list
         && (request.resource.data.mode != 'comp' || isAdmin());
       // une compétition partagée ne peut être créée ou modifiée en profondeur que par l'administrateur
-      allow update: if identified() && request.resource.data.org == resource.data.org && (
+      // l'organisateur ne change pas, sauf par l'administrateur (fusion de deux fiches, étape 7c)
+      allow update: if identified() && (request.resource.data.org == resource.data.org || isAdmin()) && (
         isAdmin()
         || (isOrg() && request.resource.data.mode != 'comp' && resource.data.mode != 'comp')
         || (resource.data.state == 'open' && onlyMySeat())
