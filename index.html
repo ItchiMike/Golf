@@ -153,6 +153,33 @@ thead th{font-size:11px;color:var(--muted);font-weight:600}
 .sc tr.st td{padding-top:2px;padding-bottom:2px}
 .sc tr.st td:first-child{font-size:12px;color:var(--muted)}
 .sc tr.st input,.sc tr.st select{width:100%;min-width:30px;height:30px;font-size:13px;padding:2px;text-align:center;border-radius:6px}
+.mk{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mk .lb{font-size:13px;color:var(--muted)}
+.mkc{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+.mkc[aria-pressed="true"]{border-color:var(--hot);background:var(--hot-bg);font-weight:600;box-shadow:inset 0 0 0 1px var(--hot)}
+.mk-n{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.sc tr.cmp td{padding-top:2px;padding-bottom:2px;font-size:12px;color:var(--muted);min-width:0}
+.sv{display:inline-block;min-width:18px;line-height:18px;text-align:center;font-size:12px}
+.sv.s-birdie{background:var(--bi-bg);color:var(--bi-fg);border-radius:50%}
+.sv.s-eagle{background:var(--eg-bg);color:var(--eg-fg);border-radius:50%;box-shadow:0 0 0 1.5px var(--eg-bo)}
+.sv.s-bogey{background:var(--bo-bg);color:var(--bo-fg);border-radius:3px}
+.sv.s-dbl{background:var(--db-bg);color:var(--db-fg);border-radius:3px;box-shadow:0 0 0 1.5px var(--db-bo)}
+.tpt:not(:empty)::before{content:' · '}.tpt:not(:empty)::after{content:' pts'}.tpt{color:var(--muted);font-size:11px}
+table.vt th,table.vt td{padding:3px 4px}
+table.vt td{min-width:0}
+table.vt td.vs{min-width:44px}
+table.vt td.vi,table.vt td.vc{color:var(--muted);font-size:12px}
+table.vt tbody th{font-weight:700;text-align:center}
+table.vt th.vh{font-size:12px;color:var(--ink);text-align:center;white-space:normal;min-width:60px}
+table.vt tr>th:first-child{position:sticky;left:0;z-index:2;background:var(--surface)}
+table.vt th.vc .mk-n{flex-direction:column;text-decoration:none}table.vt .vcn{display:block;max-width:52px;overflow:hidden;text-overflow:ellipsis;text-decoration:underline dotted}
+table.vt th.vc{font-size:11px;font-weight:400;text-align:center}
+table.vt tr.vsub th{font-size:10px;font-weight:400;padding:0 2px}
+table.vt td.vst input,table.vt td.vst select{width:34px;height:30px;font-size:13px;padding:2px;text-align:center;border-radius:6px}
+table.vt .tpt{display:block}table.vt .tpt:not(:empty)::before{content:''}
+table.vt tfoot td,table.vt tfoot th{font-weight:700;border-top:2px solid var(--line);font-size:13px}
+.vp{position:absolute;bottom:0;right:2px;font-size:10px;color:var(--muted);line-height:1}
+.vp.cnt{background:none;color:var(--accent)!important}
 .sc tr.st td.stt{font-size:12px;font-weight:600;white-space:nowrap}
 .scr-off{display:none!important}
 .scrbar{position:sticky;top:max(8px,env(safe-area-inset-top,0px));z-index:14;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
@@ -1152,25 +1179,96 @@ function paintStats(){
     else{let sm=0,any=false;hs.forEach(x=>{const v=(S.stats||{})[tid+':'+rid+':'+x+':'+k];if(v!==undefined&&v!==''&&!isNaN(v)){sm+=Number(v);any=true;}});td.textContent=any?String(sm):'';}
   });
 }
+/* ===== « Je marque » et vue verticale (24/12/2026) =====
+   Chaque téléphone choisit le ou les joueurs qu'il marque (des équipes pour scramble, greensome, foursome).
+   Choix gardé dans S.mk {partie[#tour]: {ids: [équipe:joueur], u: choisi à la main}} (un choix par tour en compétition) ; sans choix à la main :
+   ma fiche dans une partie partagée, personne sinon (tout le monde affiché comme avant). */
+let SC_V=false;try{SC_V=localStorage.getItem('tournette-vert')==='1';}catch(e){}
+/* en compétition, un choix par tour : les flights peuvent changer d'un tour à l'autre */
+const mkGame=()=>gsOn()?S.shared.gid:'l',mkKey=()=>mkGame()+(S.mode==='comp'&&S.comp?'#'+S.comp.cur:'');
+function mkAll(){const f=FM[S.format],out=[];AT().forEach(t=>{if(f.k==='team')out.push({k:t.id+':T',t,name:t.name});else t.players.forEach(p=>out.push({k:t.id+':'+p.id,t,name:p.name||'Joueur',p}));});return out;}
+function mkUnits(){const onlyT=gsOn()&&!gsOrg()?myTeamId():null;return mkAll().filter(u=>!onlyT||u.t.id===onlyT);}
+function mkSel(){
+  if(!S.mk||typeof S.mk!=='object'||'g' in S.mk)S.mk={};
+  const m=S.mk[mkKey()],ok=new Set(mkUnits().map(u=>u.k));
+  if(!m||!m.u){const mt=gsOn()&&ME?ME.pid:null,f=FM[S.format];
+    return new Set(mt?mkUnits().filter(u=>f.k==='team'?u.t.id===myTeamId():(u.p.id===mt||u.p.pid===mt)).map(u=>u.k):[]);}
+  return new Set(m.ids.filter(k=>ok.has(k)));
+}
+function mkBar(sel){
+  if(mkAll().length<2)return'';
+  const us=mkUnits(),many=S.mode!=='flight'&&FM[S.format].k!=='team';
+  return'<div class="mk" role="group" aria-label="Je marque"><span class="lb">Je marque :</span>'+us.map(u=>'<button class="mkc" data-act="mk-tg" data-v="'+esc(u.k)+'" aria-pressed="'+sel.has(u.k)+'"'+(many?' title="'+esc(u.t.name)+'"':'')+'>'+(u.p?avSm(u.name,u.p.ph):'')+esc(u.name)+'</button>').join('')+
+   '<button class="mkc" data-act="mk-all" aria-pressed="'+(sel.size===0)+'">Tout le monde</button></div>';
+}
+function mkToggle(k){const sel=mkSel();if(k==null)sel.clear();else if(sel.has(k))sel.delete(k);else sel.add(k);const g=mkGame();Object.keys(S.mk).forEach(k=>{if(k!==g&&!k.startsWith(g+'#'))delete S.mk[k];});S.mk[mkKey()]={ids:[...sel],u:true};save();rCard();updateScores();if(SCR==='terrain')rTer();}
+const scSv=key=>'<span class="sv" data-sv="'+esc(key)+'">'+esc(dispScore(S.scores[key]))+'</span>';
+const scPick=(k,txt,title)=>'<button class="mk-n" data-act="mk-tg" data-v="'+esc(k)+'" title="'+esc(title||'Je marque ce joueur')+'">'+txt+'</button>';
+function stCell(t,rid,x,k){
+  const key=t.id+':'+rid+':'+x+':'+k,v=esc((S.stats||{})[key]||''),lab={p:'Putts',f:'Départ',n:'Pénalités'}[k];
+  if(k==='f'){if(parOf(x)<4)return'<td class="vst" style="color:var(--muted)">–</td>';const c=(S.stats||{})[key]||'';return'<td class="vst"><select data-st="'+key+'" aria-label="Départ trou '+(x+1)+'"><option value=""></option>'+[['F','F'],['G','◄'],['D','►']].map(o=>'<option value="'+o[0]+'"'+(c===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></td>';}
+  return'<td class="vst"><input data-st="'+key+'" value="'+v+'" inputmode="numeric" aria-label="'+lab+' trou '+(x+1)+'"></td>';
+}
 function rCard(){
-  const hs=LH[S.loop],H=HO(S.course),f=FM[S.format];
+  const hs=LH[S.loop],H=HO(S.course),f=FM[S.format],sel=mkSel(),full=k=>!sel.size||sel.has(k),noPts=S.format==='stroke';
   let h='<h2>Carte de score</h2>'+roundTabs()+'<div class="sc-lay"><div class="sc-side"><div class="rank" id="rank"></div></div><div class="sc-main"><div class="legend" aria-label="Légende des scores"><span class="lg"><i class="s-eagle">2</i>Eagle ou mieux (−2)</span><span class="lg"><i class="s-birdie">3</i>Birdie (−1)</span><span class="lg"><i>4</i>Par</span><span class="lg"><i class="s-bogey">5</i>Bogey (+1)</span><span class="lg"><i class="s-dbl">6</i>Double bogey ou pire (+2)</span></div>';
-  h+='<div class="row">'+(f.k!=='team'?'<button class="btn" data-act="st-tg" aria-pressed="'+SC_ST+'">Statistiques '+(SC_ST?'▲':'▼')+'</button>':'')+(SC_CONF?'<span class="ok">Effacer tous les scores saisis ?</span><button class="btn x" data-act="sc-clearc">Oui, effacer</button><button class="btn" data-act="sc-cancel">Annuler</button>':'<button class="btn x" data-act="sc-clear">Effacer les scores</button>')+'</div>';
-  if(SC_ST&&f.k!=='team')h+='<p class="ok" style="margin:0">Statistiques facultatives par trou : putts, départ (F = fairway, ◄ = à gauche, ► = à droite, pas de ligne sur les par 3) et pénalités. Les pénalités sont informatives : elles ne changent ni le score ni les points.</p>';
+  h+=mkBar(sel);
+  h+='<div class="row">'+'<button class="btn" data-act="sc-vert" aria-pressed="'+SC_V+'">'+(SC_V?'↔ Vue horizontale':'↕ Vue verticale')+'</button>'+(f.k!=='team'?'<button class="btn" data-act="st-tg" aria-pressed="'+SC_ST+'">Statistiques '+(SC_ST?'▲':'▼')+'</button>':'')+(SC_CONF?'<span class="ok">Effacer tous les scores saisis ?</span><button class="btn x" data-act="sc-clearc">Oui, effacer</button><button class="btn" data-act="sc-cancel">Annuler</button>':'<button class="btn x" data-act="sc-clear">Effacer les scores</button>')+'</div>';
+  if(SC_ST&&f.k!=='team')h+='<p class="ok" style="margin:0">Statistiques facultatives par trou : putts, départ (F = fairway, ◄ = à gauche, ► = à droite, pas de ligne sur les par 3) et pénalités. Les pénalités sont informatives : elles ne changent ni le score ni les points.'+(sel.size?' Elles ne s’affichent que pour les joueurs que tu marques.':'')+'</p>';
   /* bloc « Pars et index des trous » retiré le 24/12/2026 : les pars et index viennent des données du parcours */
-  const hd='<thead><tr><th>Trou</th>'+hs.map(x=>'<th>'+(x+1)+'</th>').join('')+'<th>Total</th></tr><tr><th>Par</th>'+hs.map(x=>'<th>'+H.par[x]+'</th>').join('')+'<th>'+sum(hs.map(x=>H.par[x]))+'</th></tr><tr><th>Index</th>'+hs.map(x=>'<th>'+H.si[x]+'</th>').join('')+'<th></th></tr>'+usedTees().map(t=>'<tr class="dist"><th title="'+esc(TEES[t]||t)+'">'+teeChip(t)+'m</th>'+hs.map(x=>'<th>'+distOf(t,x)+'</th>').join('')+'<th>'+sum(hs.map(x=>distOf(t,x)))+'</th></tr>').join('')+'</thead>';
-  AT().forEach(t=>{
+  const dots=str=>S.strokes&&str?'<span class="sd">'+(str>0?'•'.repeat(str):'−')+'</span>':'';
+  const inp=(t,rid,x,str)=>'<input data-s="'+t.id+':'+rid+':'+x+'" value="'+esc(dispScore(scoreOf(t.id,rid,x)))+'" inputmode="numeric" aria-label="Score trou '+(x+1)+'">'+dots(str);
+  const pName=r=>avSm(r.p.name,r.p.ph)+esc(r.p.name);
+  const pSub=r=>'<small style="color:var(--muted)" title="Départ '+esc(TEES[r.p.tee]||r.p.tee||'')+'">'+teeChip(r.p.tee)+(S.strokes?r.ph+' coups':'brut')+'</small>';
+  const tot=(t,rid,ptsId)=>'<span id="g-'+t.id+(rid?'-'+rid:'')+'"></span>'+(noPts?'':'<small class="tpt" id="'+ptsId+'"></small>');
+  /* équipes ou flights où je marque quelqu'un d'abord */
+  let teams=AT().slice();if(sel.size)teams.sort((a,b)=>(mkAll().some(u=>u.t===b&&sel.has(u.k))?1:0)-(mkAll().some(u=>u.t===a&&sel.has(u.k))?1:0));
+  if(SC_V&&f.k==='team'){
+    /* formules à un score d'équipe : une colonne par équipe */
+    const ok=teams.map(t=>({t,info:teamInfo(t)})),bad=ok.filter(o=>!o.info.valid),good=ok.filter(o=>o.info.valid);
+    bad.forEach(o=>h+='<div class="note">'+esc(o.t.name)+' : '+esc(o.info.warns.join(' '))+'</div>');
+    if(good.length){
+      const fl=good.filter(o=>full(o.t.id+':T')),cp=good.filter(o=>!full(o.t.id+':T')),cols=fl.concat(cp),arr=cols.map(o=>holeArr(o.info.teamPH));
+      h+='<div class="tcard"><div class="scroll"><table class="sc vt"><thead><tr><th>Trou</th><th>Par</th><th>Idx</th>'+cols.map(o=>full(o.t.id+':T')?'<th>'+esc(o.t.name)+'<br><small style="color:var(--muted)">'+o.info.teamPH+' coups</small></th>':'<th class="vc">'+scPick(o.t.id+':T',esc(o.t.name.slice(0,8)),'Je marque cette équipe')+'</th>').join('')+'</tr></thead><tbody>'+
+        hs.map((x,j)=>'<tr><th>'+(x+1)+'</th><td>'+H.par[x]+'</td><td class="vi">'+H.si[x]+'</td>'+cols.map((o,c)=>full(o.t.id+':T')?'<td class="vs">'+inp(o.t,'T',x,arr[c][j])+'<span class="vp" id="pp-'+o.t.id+'-T-'+x+'"></span></td>':'<td class="vc">'+scSv(o.t.id+':T:'+x)+'</td>').join('')+'</tr>').join('')+
+        '</tbody><tfoot><tr><th>Total</th><td>'+sum(hs.map(x=>H.par[x]))+'</td><td></td>'+cols.map(o=>'<td>'+tot(o.t,'','tp-'+o.t.id+'-T')+'</td>').join('')+'</tr></tfoot></table></div>'+
+        cols.map(o=>'<div class="ok"><b>'+esc(o.t.name)+'</b> · <span id="sum-'+o.t.id+'"></span></div>').join('')+'</div>';
+    }
+  }
+  else teams.forEach(t=>{
     const info=teamInfo(t);
     h+='<div class="tcard"><h3>'+esc(t.name)+'</h3>';
     if(!info.valid){h+='<div class="note">'+esc(info.warns.join(' '))+'</div></div>';return;}
-    const inp=(rid,x,str)=>'<td><input data-s="'+t.id+':'+rid+':'+x+'" value="'+esc(dispScore(scoreOf(t.id,rid,x)))+'" inputmode="numeric" aria-label="Score trou '+(x+1)+'">'+(S.strokes&&str?'<span class="sd">'+(str>0?'•'.repeat(str):'−')+'</span>':'')+'</td>';
     let body='';
-    if(f.k==='team'){const a=holeArr(info.teamPH);body+='<tr><td><b>'+EQ()+'</b> ('+info.teamPH+' coups)</td>'+hs.map((x,j)=>inp('T',x,a[j])).join('')+'<td id="g-'+t.id+'"></td></tr><tr class="pt"><td>Points</td>'+hs.map(x=>'<td id="pp-'+t.id+'-T-'+x+'"></td>').join('')+'<td id="tp-'+t.id+'-T"></td></tr>';}
+    if(SC_V){
+      /* vue verticale : une ligne par trou, une colonne par joueur, ceux que je marque d'abord */
+      const rows=info.rows.filter(r=>full(t.id+':'+r.p.id)).concat(info.rows.filter(r=>!full(t.id+':'+r.p.id))),arr=rows.map(r=>holeArr(r.ph)),isF=r=>full(t.id+':'+r.p.id);
+      const stOn=SC_ST&&rows.some(isF),wolf=f.k==='wolf',eq=f.k==='balls'&&!noPts;
+      let hd='<thead><tr><th>Trou</th><th>Par</th><th>Idx</th>'+(wolf?'<th>Loup</th><th>Choix</th>':'')+rows.map(r=>isF(r)?'<th'+(stOn?' colspan="4"':'')+' class="vh">'+pName(r)+'<br>'+pSub(r)+'</th>':'<th class="vc">'+scPick(t.id+':'+r.p.id,avSm(r.p.name,r.p.ph)+'<span class="vcn">'+esc(r.p.name||'')+'</span>',(r.p.name||'')+' : je marque ce joueur')+'</th>').join('')+(eq?'<th>'+EQ()+'</th>':'')+'</tr>';
+      if(stOn)hd+='<tr class="vsub"><th></th><th></th><th></th>'+(wolf?'<th></th><th></th>':'')+rows.map(r=>isF(r)?'<th>Score</th><th>Putts</th><th>Dép.</th><th>Pén.</th>':'<th></th>').join('')+(eq?'<th></th>':'')+'</tr>';
+      hd+='</thead>';
+      body=hs.map((x,j)=>{const cur=wolf?scoreOf(t.id,'C',x)||'':'';
+        return'<tr><th>'+(x+1)+'</th><td>'+H.par[x]+'</td><td class="vi">'+H.si[x]+'</td>'+
+        (wolf?'<td class="vi">'+esc((info.rows[j%info.rows.length].p.name||'').slice(0,6))+'</td><td><select data-s="'+t.id+':C:'+x+'" aria-label="Choix trou '+(x+1)+'" style="max-width:74px"><option value=""></option>'+info.rows.map(r=>'<option value="'+r.p.id+'"'+(cur===r.p.id?' selected':'')+'>+ '+esc((r.p.name||'').slice(0,8))+'</option>').join('')+'<option value="L"'+(cur==='L'?' selected':'')+'>Seul</option><option value="B"'+(cur==='B'?' selected':'')+'>Aveugle</option></select></td>':'')+
+        rows.map((r,c)=>isF(r)?'<td class="vs">'+inp(t,r.p.id,x,arr[c][j])+(noPts?'':'<span class="vp" id="pp-'+t.id+'-'+r.p.id+'-'+x+'"></span>')+'</td>'+(stOn?stCell(t,r.p.id,x,'p')+stCell(t,r.p.id,x,'f')+stCell(t,r.p.id,x,'n'):''):'<td class="vc">'+scSv(t.id+':'+r.p.id+':'+x)+'</td>').join('')+
+        (eq?'<td id="pp-'+t.id+'-E-'+x+'"></td>':'')+'</tr>';}).join('');
+      const ft='<tfoot><tr><th>Total</th><td>'+sum(hs.map(x=>H.par[x]))+'</td><td></td>'+(wolf?'<td></td><td></td>':'')+rows.map(r=>'<td>'+tot(t,r.p.id,'tp-'+t.id+'-'+r.p.id)+'</td>'+(stOn&&isF(r)?['p','f','n'].map(k=>'<td class="stt" data-stt="'+t.id+':'+r.p.id+':'+k+'"></td>').join(''):'')).join('')+(eq?'<td id="tp-'+t.id+'-E"></td>':'')+'</tr></tfoot>';
+      h+='<div class="scroll"><table class="sc vt">'+hd+'<tbody>'+body+'</tbody>'+ft+'</table></div><div class="ok" id="sum-'+t.id+'"></div></div>';
+      return;
+    }
+    const hd='<thead><tr><th>Trou</th>'+hs.map(x=>'<th>'+(x+1)+'</th>').join('')+'<th>Total</th></tr><tr><th>Par</th>'+hs.map(x=>'<th>'+H.par[x]+'</th>').join('')+'<th>'+sum(hs.map(x=>H.par[x]))+'</th></tr><tr><th>Index</th>'+hs.map(x=>'<th>'+H.si[x]+'</th>').join('')+'<th></th></tr>'+usedTees().map(tt=>'<tr class="dist"><th title="'+esc(TEES[tt]||tt)+'">'+teeChip(tt)+'m</th>'+hs.map(x=>'<th>'+distOf(tt,x)+'</th>').join('')+'<th>'+sum(hs.map(x=>distOf(tt,x)))+'</th></tr>').join('')+'</thead>';
+    const cmpRow=(k,lab,rid)=>'<tr class="cmp"><td>'+scPick(k,lab)+'</td>'+hs.map(x=>'<td>'+scSv(t.id+':'+rid+':'+x)+'</td>').join('')+'<td>'+tot(t,rid==='T'?'':rid,'tp-'+t.id+'-'+rid)+'</td></tr>';
+    if(f.k==='team'){
+      if(!full(t.id+':T'))body+=cmpRow(t.id+':T','<b>'+EQ()+'</b>','T');
+      else{const a=holeArr(info.teamPH);body+='<tr><td><b>'+EQ()+'</b> ('+info.teamPH+' coups)</td>'+hs.map((x,j)=>'<td>'+inp(t,'T',x,a[j])+'</td>').join('')+'<td id="g-'+t.id+'"></td></tr><tr class="pt"><td>Points</td>'+hs.map(x=>'<td id="pp-'+t.id+'-T-'+x+'"></td>').join('')+'<td id="tp-'+t.id+'-T"></td></tr>';}
+    }
     else{
-      if(f.k==='wolf')body+='<tr class="pt"><td>Loup</td>'+hs.map((x,j)=>'<td>'+esc((info.rows[j%info.rows.length].p.name||'').slice(0,6))+'</td>').join('')+'<td></td></tr><tr><td>Choix du Loup</td>'+hs.map(x=>{const cur=scoreOf(t.id,'C',x)||'';return'<td><select data-s="'+t.id+':C:'+x+'" aria-label="Choix trou '+(x+1)+'" style="max-width:74px"><option value=""></option>'+info.rows.map(r=>'<option value="'+r.p.id+'"'+(cur===r.p.id?' selected':'')+'>+ '+esc((r.p.name||'').slice(0,8))+'</option>').join('')+'<option value="L"'+(cur==='L'?' selected':'')+'>Seul</option><option value="B"'+(cur==='B'?' selected':'')+'>Aveugle</option></select></td>';}).join('')+'<td></td></tr>';
-      info.rows.forEach(r=>{const a=holeArr(r.ph);
-        body+='<tr><td>'+avSm(r.p.name,r.p.ph)+esc(r.p.name)+'<br><small style="color:var(--muted)" title="Départ '+esc(TEES[r.p.tee]||r.p.tee||'')+'">'+teeChip(r.p.tee)+(S.strokes?r.ph+' coups':'brut')+'</small></td>'+hs.map((x,j)=>inp(r.p.id,x,a[j])).join('')+'<td id="g-'+t.id+'-'+r.p.id+'"></td></tr>'+(S.format==='stroke'?'':'<tr class="pt"><td>Points</td>'+hs.map(x=>'<td id="pp-'+t.id+'-'+r.p.id+'-'+x+'"></td>').join('')+'<td id="tp-'+t.id+'-'+r.p.id+'"></td></tr>')+(SC_ST?stRows(t,r.p.id,hs):'');});
-      if(f.k==='balls'&&S.format!=='stroke')body+='<tr><td><b>'+EQ()+'</b></td>'+hs.map(x=>'<td id="pp-'+t.id+'-E-'+x+'"></td>').join('')+'<td id="tp-'+t.id+'-E"></td></tr>';
+      const anyF=info.rows.some(r=>full(t.id+':'+r.p.id));
+      if(f.k==='wolf')body+='<tr class="pt"><td>Loup</td>'+hs.map((x,j)=>'<td>'+esc((info.rows[j%info.rows.length].p.name||'').slice(0,6))+'</td>').join('')+'<td></td></tr>'+(anyF?'<tr><td>Choix du Loup</td>'+hs.map(x=>{const cur=scoreOf(t.id,'C',x)||'';return'<td><select data-s="'+t.id+':C:'+x+'" aria-label="Choix trou '+(x+1)+'" style="max-width:74px"><option value=""></option>'+info.rows.map(r=>'<option value="'+r.p.id+'"'+(cur===r.p.id?' selected':'')+'>+ '+esc((r.p.name||'').slice(0,8))+'</option>').join('')+'<option value="L"'+(cur==='L'?' selected':'')+'>Seul</option><option value="B"'+(cur==='B'?' selected':'')+'>Aveugle</option></select></td>';}).join('')+'<td></td></tr>':'');
+      info.rows.forEach(r=>{const a=holeArr(r.ph),k=t.id+':'+r.p.id;
+        if(!full(k)){body+=cmpRow(k,pName(r),r.p.id);return;}
+        body+='<tr><td>'+pName(r)+'<br>'+pSub(r)+'</td>'+hs.map((x,j)=>'<td>'+inp(t,r.p.id,x,a[j])+'</td>').join('')+'<td id="g-'+t.id+'-'+r.p.id+'"></td></tr>'+(noPts?'':'<tr class="pt"><td>Points</td>'+hs.map(x=>'<td id="pp-'+t.id+'-'+r.p.id+'-'+x+'"></td>').join('')+'<td id="tp-'+t.id+'-'+r.p.id+'"></td></tr>')+(SC_ST?stRows(t,r.p.id,hs):'');});
+      if(f.k==='balls'&&!noPts)body+='<tr><td><b>'+EQ()+'</b></td>'+hs.map(x=>'<td id="pp-'+t.id+'-E-'+x+'"></td>').join('')+'<td id="tp-'+t.id+'-E"></td></tr>';
     }
     h+='<div class="scroll"><table class="sc">'+hd+'<tbody>'+body+'</tbody></table></div><div class="ok" id="sum-'+t.id+'"></div></div>';
   });
@@ -1179,6 +1277,9 @@ function rCard(){
   $('s-card').innerHTML=h;paintStats();document.body.classList.toggle('comp',S.mode==='comp');
 }
 function paintScores(){
+  document.querySelectorAll('#s-card [data-sv]').forEach(el=>{const v=S.scores[el.dataset.sv],g=parseScore(v);el.textContent=dispScore(v);let c='';
+    if(typeof g==='number'){const d=g-parOf(+el.dataset.sv.split(':').pop());c=(g===1||d<=-2)?'s-eagle':d===-1?'s-birdie':d===1?'s-bogey':d>=2?'s-dbl':'';}
+    el.classList.remove('s-eagle','s-birdie','s-bogey','s-dbl');if(c)el.classList.add(c);});
   document.querySelectorAll('#s-card input[data-s]').forEach(el=>{
     const x=+el.dataset.s.split(':').pop(),g=parseScore(el.value);let c='';
     if(typeof g==='number'){const d=g-parOf(x);c=(g===1||d<=-2)?'s-eagle':d===-1?'s-birdie':d===1?'s-bogey':d>=2?'s-dbl':'';}
@@ -2443,7 +2544,7 @@ const RO_IDS=['s-mode','s-course','s-players','s-pedit','s-format','s-strokes','
 function applyRO(){
   const ro=!!VIEW||(typeof gsDone==='function'&&gsDone());
   RO_IDS.forEach(id=>{const sec=$(id);if(!sec)return;sec.querySelectorAll('input,select,textarea,button').forEach(el=>{
-    if(['share-cur','st-tg','g-save','gs-share','gs-reopen','gs-del','gs-end'].includes(el.dataset.act))return;
+    if(['share-cur','st-tg','mk-tg','mk-all','sc-vert','g-save','gs-share','gs-reopen','gs-del','gs-end'].includes(el.dataset.act))return;
     if(ro){if(!el.disabled){el.disabled=true;el.dataset.ro='1';}}
     else if(el.dataset.ro){el.disabled=false;delete el.dataset.ro;}
   });});
@@ -2613,6 +2714,7 @@ function terUnits(){
     if(f.k==='team')out.push({t,rid:'T',name:t.name,sub:S.mode==='flight'?'':'',ph:info.teamPH,stats:false});
     else info.rows.forEach(r=>out.push({t,rid:r.p.id,name:r.p.name||'Joueur',team:S.mode!=='flight'?t.name:'',ph:r.ph,p:r.p,stats:true}));
   });
+  const sel=mkSel();if(sel.size){const o2=out.filter(u=>sel.has(u.t.id+':'+u.rid));if(o2.length)return{out:o2,warns};}
   return{out,warns};
 }
 function terDefaultHole(units){
@@ -3103,6 +3205,9 @@ app.addEventListener('click',e=>{
   else if(act==='addp'&&t){if(S.mode!=='teams'&&t.players.length>=4)return;{const np=mkPlayer('Nouveau joueur','M','Y','');t.players.push(np);rPlayers();rDerived();PED={t:t.id,p:np.id};go('joueur');focusNewName();}}
   else if(act==='delp'&&t){const pid=b.closest('[data-p]').dataset.p;t.players=t.players.filter(p=>p.id!==pid);if(SCR==='joueur'){PED=null;uiBack();}rPlayers();rDerived();}
   else if(act==='sc-clear'){SC_CONF=true;rCard();updateScores();}
+  else if(act==='mk-tg'){mkToggle(v);}
+  else if(act==='mk-all'){mkToggle(null);}
+  else if(act==='sc-vert'){SC_V=!SC_V;try{localStorage.setItem('tournette-vert',SC_V?'1':'0');}catch(e){}rCard();updateScores();}
   else if(act==='st-tg'){SC_ST=!SC_ST;try{localStorage.setItem('tournette-st',SC_ST?'1':'0');}catch(e){}rCard();updateScores();}
   else if(act==='sc-cancel'){SC_CONF=false;rCard();updateScores();}
   else if(act==='sc-clearc'){SC_CONF=false;S.scores={};S.stats={};S.chalRes={};rCard();updateScores();save();toast('Scores effacés.');}
