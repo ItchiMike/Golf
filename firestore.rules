@@ -1,6 +1,6 @@
 rules_version = '2';
 // Règles de sécurité Firestore — The Gentlemen's Golf Club (Formats de jeu)
-// Version du 24/12/2026 (étape 7c : l'administrateur fusionne deux fiches d'un même joueur).
+// Version du 24/12/2026 (fiches créées d'office par « + Joueur », par tout joueur identifié, sans code).
 // À copier dans la console Firebase : Firestore Database › Règles › Publier.
 //
 // Collections :
@@ -42,8 +42,8 @@ service cloud.firestore {
     match /players/{pid} {
       allow read: if signedIn();
       allow create: if signedIn() && validPlayer() && request.resource.data.get('admin', false) == false && (
-        // l'administrateur crée une fiche libre pour quelqu'un d'autre
-        (isAdmin() && request.resource.data.get('claimed', false) == false)
+        // tout joueur identifié crée une fiche libre (sans code) pour quelqu'un d'autre ; seul l'administrateur la modifie ensuite
+        (identified() && request.resource.data.get('claimed', false) == false)
         // un joueur crée sa propre fiche, en même temps que son code
         || (request.resource.data.claimed == true && willBeMe(pid) && existsAfter(path('secrets', pid)))
       );
@@ -60,7 +60,12 @@ service cloud.firestore {
 
     match /photos/{pid} {
       allow read: if identified();
-      allow create, update: if (isMe(pid) || isAdmin())
+      // photo d'une fiche libre que l'on vient de créer : permise à tout joueur identifié tant qu'elle n'a pas de photo
+      allow create: if (isMe(pid) || isAdmin()
+          || (identified() && exists(path('players', pid)) && get(path('players', pid)).data.get('claimed', false) == false))
+        && request.resource.data.keys().hasOnly(['ph']) && request.resource.data.ph is string
+        && request.resource.data.ph.size() < 120000;
+      allow update: if (isMe(pid) || isAdmin())
         && request.resource.data.keys().hasOnly(['ph']) && request.resource.data.ph is string
         && request.resource.data.ph.size() < 120000;
       allow delete: if isMe(pid) || isAdmin();
