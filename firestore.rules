@@ -1,6 +1,6 @@
 rules_version = '2';
 // Règles de sécurité Firestore — The Gentlemen's Golf Club (Formats de jeu)
-// Version du 23/12/2026 (étape 7a : une partie terminée à un seul joueur n'est visible que par lui).
+// Version du 24/12/2026 (étape 7b : l'administrateur envoie d'anciennes parties, déjà terminées).
 // À copier dans la console Firebase : Firestore Database › Règles › Publier.
 //
 // Collections :
@@ -102,7 +102,9 @@ service cloud.firestore {
       // resource == null : la partie n'existe pas (ou plus) ; la lire n'apprend rien, et l'app affiche « partie supprimée »
       allow read: if identified() && (resource == null || canSee(resource.data));
       allow create: if identified() && request.resource.data.org == myPid()
-        && request.resource.data.state == 'open' && request.resource.data.pl is map && request.resource.data.teams is list
+        // une partie se crée « en cours » ; seul l'administrateur envoie directement une ancienne partie terminée (étape 7b)
+        && (request.resource.data.state == 'open' || (request.resource.data.state == 'done' && isAdmin()))
+        && request.resource.data.pl is map && request.resource.data.teams is list
         && (request.resource.data.mode != 'comp' || isAdmin());
       // une compétition partagée ne peut être créée ou modifiée en profondeur que par l'administrateur
       allow update: if identified() && request.resource.data.org == resource.data.org && (

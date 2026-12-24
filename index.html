@@ -71,6 +71,12 @@ h4{font-size:14px}
 section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.imp-l{display:flex;flex-direction:column;gap:6px}
+.imp-r{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.imp-r.off{opacity:.55;cursor:default}
+.imp-r input{margin-top:3px;width:20px;height:20px;flex:none}
+.imp-r small{display:block;opacity:.75}
+.imp-k{margin:6px 0 4px;padding-left:20px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
 .seg button{border:0;background:transparent;color:var(--ink);padding:8px 14px;font:inherit;cursor:pointer;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}
@@ -1969,7 +1975,7 @@ function rSharedGames(){
     const hdr='<button class="g-sum" data-act="gsh-tog" aria-expanded="'+open+'"><span class="g-d">'+esc(fmtDate((d.cur&&d.cur.date)||String(d.created||'').slice(0,10)))+'</span><span class="g-n'+(d.cur&&d.cur.title?'':' none')+'">'+(d.cur&&d.cur.title?esc(d.cur.title):'Sans titre')+'</span><span class="g-k">'+esc(cs||'Parcours inconnu')+'</span><span class="g-c2" aria-hidden="true">›</span></button>';
     if(!open)return'<article class="game" data-gsh="'+id+'">'+hdr+'</article>';
     const org=ME&&(d.org===ME.pid||isAdmin()),names=Object.keys(pl).sort((a,b)=>(pl[a].o||0)-(pl[b].o||0)).map(k=>pl[k].n);
-    return'<article class="game" data-gsh="'+id+'">'+hdr+'<div class="ok">'+(nR?'Compétition '+nR+' tour'+(nR>1?'s':''):d.mode==='teams'?'Équipes':'Flight')+' · '+esc((FM[d.format]||{}).n||'')+' · organisée par '+esc(gsName(d.org)||'?')+'</div>'+
+    return'<article class="game" data-gsh="'+id+'">'+hdr+'<div class="ok">'+(nR?'Compétition '+nR+' tour'+(nR>1?'s':''):d.mode==='teams'?'Équipes':'Flight')+' · '+esc((FM[d.format]||{}).n||'')+(d.imp?' · importée par ':' · organisée par ')+esc(gsName(d.org)||'?')+'</div>'+
      '<div class="ok">'+n+' joueur'+(n>1?'s':'')+' : '+names.map(esc).join(', ')+(d.pub===false?' · visible seulement par '+(n===1?'ce joueur':'ses joueurs'):'')+'</div>'+
      (d.cur&&d.cur.comment?'<p class="g-c">'+esc(d.cur.comment)+'</p>':'')+
      '<div class="row"><button class="btn pri" data-act="gsh-open">Ouvrir</button>'+(org?'<button class="btn" data-act="gsh-reopen">Rouvrir</button>'+(GSHX[d.gid]==='del'?'<button class="btn x" data-act="gsh-delc">Confirmer la suppression</button><button class="btn" data-act="gsh-cancel">Annuler</button>':'<button class="btn x" data-act="gsh-del">Supprimer</button>'):'')+'</div></article>';
@@ -2016,6 +2022,118 @@ function gsSharedAct(act,b){
   if(act==='gsh-cancel'){GSHX[gid]=1;rSharedGames();return true;}
   if(act==='gsh-delc'){gsDeleteGid(gid);return true;}
   return false;
+}
+/* ===== Étape 7b (24/12/2026) : l'administrateur envoie d'anciennes parties de ce téléphone dans la base =====
+   Chaque joueur est relié à une fiche par son nom (sans majuscules ni accents) ; sinon une fiche sans code est créée.
+   La partie arrive terminée (state 'done', imp:true), avec l'administrateur comme organisateur ; pub/who comme en 7a. */
+let XIMP=null;
+const impFold=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ \(.*$/,'').replace(/\s+/g,' ').trim().toLowerCase();
+const impGid=g=>'i'+String(g.id||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,40);
+function impInBase(g){
+  if(g.base)return true;
+  const ids=[g.id,impGid(g)];
+  return ids.some(id=>GDONE[id]||GLIST.some(d=>d.gid===id));
+}
+/* les tours d'une partie sauvegardée (une partie simple = un seul tour) */
+function impRounds(g){
+  if(g.mode==='comp'&&g.comp&&Array.isArray(g.comp.rounds))return g.comp.rounds.slice(0,g.comp.n||g.comp.rounds.length);
+  return[{course:g.course,loop:g.loop,chal:g.chal,teams:g.mode==='flight'?[g.flight].filter(Boolean):(g.teams||[]),scores:g.scores,stats:g.stats,chalRes:g.chalRes}];
+}
+function impPlayers(g){
+  const m=new Map();impRounds(g).forEach(r=>(r.teams||[]).forEach(t=>(t.players||[]).forEach(p=>{if(p&&p.id&&String(p.name||'').trim()&&!m.has(p.id))m.set(p.id,p);})));
+  return[...m.values()];
+}
+/* liens joueur → fiche pour les parties choisies ; les fiches à créer sont partagées entre les parties */
+function impPlan(games){
+  const NEW={},plan=games.map(g=>{
+    const used=new Set(),links=impPlayers(g).map(p=>{
+      let f=[p.pid,p.id].map(id=>id&&PL_RAW.find(x=>x.id===id)).find(x=>x&&!used.has(x.id));
+      if(!f)f=PL_RAW.find(x=>impFold(x.name)===impFold(p.name)&&!used.has(x.id));
+      if(f){used.add(f.id);return{lid:p.id,name:p.name,pid:f.id,fiche:f.name,isNew:false};}
+      let k=impFold(p.name),n=NEW[k];
+      if(!n||used.has(n.id)){if(n)k=k+'#'+uid2();n=NEW[k]={id:'p'+uid2(),name:String(p.name).trim().slice(0,60),sex:p.sex==='F'?'F':'M',tee:String(p.tee||'Y'),hi:String(p.hi==null?'':p.hi)};}
+      used.add(n.id);return{lid:p.id,name:p.name,pid:n.id,fiche:n.name,isNew:true};
+    });
+    return{g,links};
+  });
+  return{plan,news:Object.values(NEW)};
+}
+/* partie sauvegardée → document de la base + cartes de scores */
+function impDoc(g,links){
+  const map={},nm={};links.forEach(l=>{map[l.lid]=l.pid;nm[l.pid]=l.fiche;});
+  const R=impRounds(g),comp=g.mode==='comp',pl={},holes={};let o=1;
+  const rk=obj=>{const r={};Object.keys(obj||{}).forEach(k=>{const a=k.split(':');if(a.length>1&&map[a[1]])a[1]=map[a[1]];r[a.join(':')]=obj[k];});return r;};
+  const rc=obj=>{const r={};Object.keys(obj||{}).forEach(k=>{const v=Object.assign({},obj[k]);if(v.w&&map[v.w])v.w=map[v.w];r[k]=v;});return r;};
+  R.forEach((r,i)=>{
+    const c=CRS[r.course]?r.course:'en';holes[c]=jc(HO(c));
+    (r.teams||[]).forEach(t=>(t.players||[]).forEach(p=>{
+      const id=map[p.id];if(!id)return;let e=pl[id];
+      if(!e){e=pl[id]={n:String(nm[id]||p.name||'').trim().slice(0,60),sex:p.sex==='F'?'F':'M',tee:String(p.tee||'Y'),hi:String(p.hi==null?'':p.hi),o:o++,pid:id};if(comp)e.r=[];}
+      if(comp){e.r[i]=t.id;if(i===0)e.t=t.id;}else e.t=t.id;
+    }));
+  });
+  if(comp)Object.values(pl).forEach(e=>{for(let i=0;i<R.length;i++)if(e.r[i]==null)e.r[i]='';if(!e.t)e.t=e.r.find(Boolean)||'';});
+  const tm=r=>(r.teams||[]).map(t=>({id:t.id,name:String(t.name||'')}));
+  const r0=R[0]||{},c0=CRS[r0.course]?r0.course:'en',now=new Date().toISOString(),when=g.updatedAt||g.createdAt||now;
+  const d={mode:comp?'comp':g.mode==='teams'?'teams':'flight',course:c0,loop:r0.loop||'18',strokes:!!g.strokes,format:g.format||'stableford',cfg:jc(g.cfg||{}),holes,
+    chal:jc(r0.chal||{ntp:[],ld:[],n2:[]}),cur:{title:String(g.title||''),date:g.date||String(g.createdAt||now).slice(0,10),comment:String(g.comment||'')},
+    teams:tm(r0),pl,org:ME.pid,by:FB.user.uid,state:'done',imp:true,created:g.createdAt||when,updated:now,ended:when};
+  if(comp)d.rounds=R.map(r=>({course:CRS[r.course]?r.course:'en',loop:r.loop||'18',date:r.date||'',chal:jc(r.chal||{ntp:[],ld:[],n2:[]}),teams:tm(r)}));
+  Object.assign(d,gsVis(d));
+  const f={};
+  if(comp)R.forEach((r,i)=>gsFlat(rk(r.scores),rk(r.stats),rc(r.chalRes),i,f));else gsFlat(rk(r0.scores),rk(r0.stats),rc(r0.chalRes),null,f);
+  const at=Date.parse(when)||Date.now(),cards={};
+  Object.keys(f).forEach(k=>{const a=k.split('|'),cid=a[0],fl=a[1],h=a.slice(2).join('|'),v=f[k];
+    ((cards[cid]=cards[cid]||{})[fl]=cards[cid][fl]||{})[h]=fl==='r'?Object.assign(JSON.parse(v),{by:ME.pid,at}):{v,by:ME.pid,at};});
+  return{doc:jc(d),cards};
+}
+async function impSend(){
+  if(!isAdmin()||!XIMP||!XIMP.plan)return;
+  const{plan,news}=XIMP;XIMP.busy=true;rGames();
+  try{
+    const now=new Date().toISOString();
+    for(const n of news)await FB.F.setDoc(fbDoc('players',n.id),{name:n.name,sex:n.sex,tee:n.tee,hi:n.hi,claimed:false,updated:now,by:FB.user.uid});
+    let ok=0;
+    for(const x of plan){
+      const gid=impGid(x.g),{doc,cards}=impDoc(x.g,x.links);
+      const ex=await FB.F.getDoc(gsRef(gid));if(ex.exists())continue; /* déjà envoyée (depuis un autre téléphone) */
+      await FB.F.setDoc(gsRef(gid),doc);
+      const b=FB.F.writeBatch(FB.db);Object.keys(cards).forEach(cid=>b.set(FB.F.doc(FB.db,'games',gid,'cards',cid),cards[cid]));await b.commit();
+      const g=Store.games.find(y=>y.id===x.g.id);if(g){g.base=gid;await Store.put('games',g);}
+      ok++;
+    }
+    XIMP=null;rGames();
+    toast(ok+' partie'+(ok>1?'s':'')+' envoyée'+(ok>1?'s':'')+' dans « Parties partagées »'+(news.length?', '+news.length+' fiche'+(news.length>1?'s':'')+' sans code créée'+(news.length>1?'s':''):'')+'.');
+  }catch(e){if(XIMP)XIMP.busy=false;rGames();fbErr(e,'Envoi des parties');}
+}
+function rXImp(el){
+  const L=Store.games.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  if(XIMP.busy){el.innerHTML='<p class="ok" style="margin:0">Envoi en cours…</p>';return;}
+  if(!XIMP.plan){
+    el.innerHTML='<h3 style="margin:0">Envoyer des parties dans la base</h3><p class="sub" style="margin:0">Coche les parties à envoyer. Elles arriveront terminées dans « Parties partagées », avec leurs scores. Une partie à un seul joueur ne sera visible que par lui (et toi).</p>'+
+     '<div class="imp-l">'+L.map(g=>{const inb=impInBase(g),np=impPlayers(g).length,off=inb||!np;
+       return'<label class="imp-r'+(off?' off':'')+'"><input type="checkbox" data-imp="'+esc(g.id)+'"'+(off?' disabled':'')+(XIMP.sel[g.id]&&!off?' checked':'')+'><span><b>'+esc(fmtDate(g.date))+'</b> · '+(g.title?esc(g.title):'Sans titre')+'<small>'+esc(clubOf(g))+' · '+np+' joueur'+(np>1?'s':'')+(inb?' · déjà dans la base':!np?' · aucun joueur':'')+'</small></span></label>';}).join('')+'</div>'+
+     '<div class="row"><button class="btn pri" data-act="imp7-next">Continuer</button><button class="btn" data-act="imp7-cancel">Annuler</button></div>';
+    return;
+  }
+  const{plan,news}=XIMP;
+  el.innerHTML='<h3 style="margin:0">Récapitulatif avant l’envoi</h3><p class="sub" style="margin:0">'+plan.length+' partie'+(plan.length>1?'s':'')+' à envoyer'+(news.length?' · '+news.length+' fiche'+(news.length>1?'s':'')+' sans code à créer : '+news.map(n=>esc(n.name)).join(', '):' · aucune fiche à créer')+'.</p>'+
+   plan.map(x=>'<article class="game"><div class="g-sum" style="cursor:default"><span class="g-d">'+esc(fmtDate(x.g.date))+'</span><span class="g-n'+(x.g.title?'':' none')+'">'+(x.g.title?esc(x.g.title):'Sans titre')+'</span><span class="g-k">'+esc(clubOf(x.g))+(x.links.length===1?' · visible seulement par ce joueur':'')+'</span></div>'+
+     '<ul class="imp-k">'+x.links.map(l=>'<li>'+esc(l.name)+' → '+(l.isNew?'<b>nouvelle fiche sans code</b>':'fiche « '+esc(l.fiche)+' »')+'</li>').join('')+'</ul></article>').join('')+
+   '<div class="row"><button class="btn pri" data-act="imp7-send">Envoyer</button><button class="btn" data-act="imp7-back">Retour</button></div>';
+}
+function impAct(act){
+  if(!isAdmin())return true;
+  if(act==='imp7-open'){XIMP={sel:{}};rGames();return true;}
+  if(act==='imp7-cancel'){XIMP=null;rGames();return true;}
+  if(act==='imp7-back'){if(XIMP){XIMP.plan=null;XIMP.news=null;}rGames();return true;}
+  if(act==='imp7-next'){
+    const sel={};document.querySelectorAll('input[data-imp]:checked').forEach(i=>{sel[i.dataset.imp]=1;});XIMP.sel=sel;
+    const G=Store.games.filter(g=>sel[g.id]&&!impInBase(g)&&impPlayers(g).length);
+    if(!G.length){toast('Coche au moins une partie.');return true;}
+    Object.assign(XIMP,impPlan(G));rGames();return true;}
+  if(act==='imp7-send'){impSend();return true;}
+  return true;
 }
 const sortedPlayers=()=>Store.players.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr'));
 function focusNewName(){setTimeout(()=>{const l=[...document.querySelectorAll('input[data-f="name"]')].filter(i=>i.value==='Nouveau joueur').pop();if(l){try{l.scrollIntoView({block:'center'});l.focus();l.select();}catch(x){}}},30);}
@@ -2092,7 +2210,7 @@ function buildGames(){
   if(!sh)PG_TAB='local';
   $('s-games').innerHTML='<h2>Parties</h2>'+(sh?'<div class="seg" role="tablist"><button class="btn" role="tab" data-act="pg-tab" data-v="local" aria-pressed="'+(PG_TAB==='local')+'">Sur ce téléphone</button><button class="btn" role="tab" data-act="pg-tab" data-v="shared" aria-pressed="'+(PG_TAB==='shared')+'">Parties partagées</button></div>':'')+
    (PG_TAB==='shared'?'<p class="sub" style="margin:0">Parties terminées enregistrées dans la base : visibles par tous les joueurs, sauf les parties à un seul joueur (visibles seulement par lui). Consultation en lecture seule.</p><div id="gsh-list"></div>'
-   :'<p class="sub store-note" style="margin:0">'+esc(storeNote())+'</p><div class="row"><button class="btn pri" data-act="imp-new">Importer une carte (montre, papier)</button></div><div id="games-list"></div>');
+   :'<p class="sub store-note" style="margin:0">'+esc(storeNote())+'</p><div class="row"><button class="btn pri" data-act="imp-new">Importer une carte (montre, papier)</button>'+(sh&&isAdmin()?'<button class="btn" data-act="imp7-open">Envoyer des parties dans la base</button>':'')+'</div><div id="games-list"></div>');
   if(PG_TAB==='shared')rSharedGames();else rGames();
 }
 function buildEnd(){
@@ -2105,6 +2223,7 @@ function buildEnd(){
 }
 function rGames(){
   const el=$('games-list');if(!el)return;
+  if(XIMP&&fbOn()&&isAdmin()){rXImp(el);return;}
   const L=Store.games.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
   if(!L.length){el.innerHTML='<p class="ok" style="margin:0">'+(Store.status==='loading'&&Store.mode==='db'?'Chargement…':'Aucune partie sauvegardée. Choisissez la date, ajoutez un commentaire, puis sauvegardez.')+'</p>';return;}
   el.innerHTML=L.map(g=>{
@@ -2391,6 +2510,7 @@ function handleStoreAct(act,b){
   if(['ter-m','ter-p','ter-par','ter-x','ter-clr','ter-put','ter-fw','p-setup','wtab','sc-clear','sc-clearc'].includes(act)&&gsDone()){toast('Partie terminée : lecture seule.');return true;}
   if(act==='gs-join'){jOpen(b.dataset.v);return true;}
   if(/^(pg-tab|gsh-)/.test(act)&&gsSharedAct(act,b))return true;
+  if(/^imp7-/.test(act))return impAct(act);
   if(act==='gs-end'){gsEndDlg('end');return true;}
   if(act==='gs-endc'){closeDlg();gsSetState('done');return true;}
   if(act==='gs-reopen'){gsSetState('open');return true;}
